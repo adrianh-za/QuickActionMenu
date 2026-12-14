@@ -11,7 +11,7 @@
 
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
-    <!-- Enables --report-trx, used by the Test workflow. -->
+    <!-- Provides the report-trx option used by the Test workflow. -->
     <PackageReference Include="Microsoft.Testing.Extensions.TrxReport" />
   </ItemGroup>
 
