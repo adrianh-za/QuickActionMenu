@@ -44,11 +44,11 @@ The menu should appear instantly, stay out of the way when not needed, and suppo
 
 - Stay hidden until activated; show above ordinary application windows without minimising them. Reuse a pre-initialised window and in-memory action metadata; display immediately with available icons or fixed-size placeholders, without waiting for icon I/O or decoding.
 - Open from any configured global trigger or the tray icon.
-- Display manually configured action icons in a grid, organised into user-defined groups with tabs.
+- Display manually configured action icons in a single free-flowing grid (groups were withdrawn in 0.3.0; see QAM-017).
 - Execute an action with a single click or Enter; close the popup after selection.
 - Escape cancels immediately without executing anything.
 - Repeat the activation trigger to toggle the popup closed (proposed configurable behaviour).
-- Dismiss on outside click or focus loss, except when an owned dialog, context menu or drag operation requires focus.
+- Stay open on outside click or focus loss, so items can be dragged in from other windows; dismiss with Escape, the minimise button, the trigger toggle or a successful launch. (Dismissing on focus loss was tried and withdrawn because it broke drag and drop.)
 - Return focus to the previously active window on cancellation where Windows permits it; do not steal focus after launching another application.
 - Closing the popup or settings window must not terminate the background process.
 - No persistent taskbar button for the popup or background process; settings may have a normal taskbar button (proposed).
@@ -57,6 +57,7 @@ The menu should appear instantly, stay out of the way when not needed, and suppo
 ### QAM-002 — Global activation triggers (Agreed)
 
 - No compulsory or preselected global shortcut. On first run, invite the user to configure a trigger; tray access remains available even with none configured.
+  *Implementation deviation (Agreed, December 2026):* the starter configuration preselects Alt → Alt; the user can clear or change it in Settings. See ImplementationPlan.md, "Decisions made during implementation".
 - Multiple independently enabled triggers may coexist.
 - Support conventional key combinations, single keys, double-tap sequences, mouse buttons (left/right/middle/X1/X2), double mouse clicks, combinations of modifiers and mouse buttons, and press-and-hold gestures.
 - Examples: Ctrl+Alt+Space, F12, Alt → Alt, Ctrl → Ctrl, Win → Win, Tab → Tab, Mouse 4, double middle click, Ctrl+Mouse 5.
@@ -74,16 +75,16 @@ The menu should appear instantly, stay out of the way when not needed, and suppo
 ### QAM-003 — Grid and visual appearance (Agreed)
 
 - Modern, clean Windows 11-style UI with rounded corners, light/dark/system theme and optional acrylic/blur or solid background.
-- User-configurable menu width and height, plus automatic sizing to content.
-- Configurable rows and columns, icon size, horizontal/vertical spacing, internal padding and label font size.
+- User-resizable launcher window with a minimum width and height; icons flow to fill the available width.
+- Configurable icon size, horizontal/vertical spacing, internal padding and label font size; tiles scale with the icon size. No configurable column count.
 - Labels optional; placement below or beside icons; icon alignment and selection/hover appearance configurable (proposed).
 - Support scrollable overflow; optionally allow empty cells in fixed-position manual layout.
 - Main popup remains uncluttered; settings live in a separate window.
 - Live preview of appearance changes in settings.
-- Three theme modes: **System (default)** follows Windows application colour mode, **Light** and **Dark** override it. Detect system changes automatically and apply immediately without restart.
-- Apply theme consistently to popup, settings, tabs, filter, context menus, tooltips, action properties and icon picker. Optionally use Windows accent colour; respect high contrast and system transparency settings. Preserve original icon colours and do not invalidate icon caches on theme changes.
+- Three theme modes: **Auto (default)** follows Windows application colour mode (persisted as `auto`; `system` is read as an alias), **Light** and **Dark** override it. Detect system changes automatically and apply immediately without restart.
+- Apply theme consistently to popup, settings, filter, context menus, tooltips, action properties and icon picker. Optionally use Windows accent colour; respect high contrast and system transparency settings. Preserve original icon colours and do not invalidate icon caches on theme changes.
 
-**Layout rules (Proposed):** sizes are device-independent pixels (DIPs), not physical pixels. Fixed width/height constrain the viewport; fixed column count takes precedence over auto-column calculation. If tile size and spacing cannot fit, report a validation warning and permit scrolling or reduce columns only in automatic mode. Explicit rows control visible capacity, not the maximum number of actions. Clamp popup to the monitor work area; avoid clipping labels using ellipsis and tooltips. Proposed icon size range 16–128 DIPs, with 48 DIP starting value; exact limits configurable during implementation.
+**Layout rules (Proposed):** sizes are device-independent pixels (DIPs), not physical pixels. The window size constrains the viewport; the column count follows from the viewport width and tile size, and overflow scrolls vertically. Clamp popup to the monitor work area; avoid clipping labels using ellipsis and tooltips. Proposed icon size range 16–128 DIPs, with 48 DIP starting value; exact limits configurable during implementation.
 
 ### QAM-004 — Position and displays (Agreed/Proposed)
 
@@ -132,7 +133,7 @@ The menu should appear instantly, stay out of the way when not needed, and suppo
 - Browse opens a dedicated icon browser accepting a file or a folder. EXE/DLL: enumerate embedded icon groups and select a resource ID/index; ICO/LNK: display associated icon; PNG/JPEG/BMP/SVG: preview image; folder: show thumbnails of supported images/icon files. Double-click selects; adjustable thumbnail size (proposed). Cancel leaves previous selection unchanged.
 - Preserve original custom images and portable extracted resources in `icons/`. Never copy executable binaries solely to preserve an icon or execute them to extract resources.
 - Store generated, optimised PNGs in the accessible `icon-cache/` folder inside the selected configuration root. Users may view and manually replace PNGs; provide Open icon cache folder in Settings.
-- Retain all decoded icons in memory, including inactive groups, until action removal/replacement or process exit. No icon processing blocks activation, filtering or tab switching.
+- Retain all decoded icons in memory until action removal/replacement or process exit. No icon processing blocks activation or filtering.
 - Default mode with startup refresh enabled: display cached icon first, asynchronously extract latest target icon once per QAM startup, replace on success; retain old icon on failure. Default mode with refresh disabled and custom mode: use cached PNG unchanged if valid. Missing/corrupt cache: regenerate from configured source; fallback if unavailable.
 - Changing default target, selecting default mode or explicitly selecting a new custom source regenerates the affected icon. Merely opening properties does not regenerate it. Manual replacement is respected until an explicit source/mode change, cache recovery or enabled default-mode startup refresh. Uncheck startup refresh to preserve a manually replaced default PNG across restarts.
 - Watch `icon-cache/` for external edits, debounce and reload only affected images asynchronously. Preserve the last good in-memory icon on invalid/incomplete edits. Avoid self-write event loops and stale worker results.
@@ -142,16 +143,16 @@ The menu should appear instantly, stay out of the way when not needed, and suppo
 
 ### QAM-008 — Drag and drop (Agreed)
 
-- Reorder icons by dragging within the grid; move or copy actions between groups in the editor or through tab drop targets.
+- Reorder icons by dragging within the grid.
 - Add one or multiple items dragged from Explorer, desktop, shortcuts and Start menu where the shell supplies compatible data.
 - Infer action type, original name and icon; allow correction in an editor.
 - Support compact manual arrangement (shift adjacent items) and fixed-cell arrangement with gaps (proposed).
-- Suppress focus-loss dismissal during active drag/drop and owned editing dialogs.
+- The launcher does not dismiss on focus loss, so drag/drop from other windows and owned editing dialogs are never interrupted.
 - Automatic sorting disables manual reordering or explicitly switches to manual mode after user confirmation; no silent loss of manual arrangement.
 
 ### QAM-009 — Arrangement and sorting (Agreed)
 
-- Manual, ascending and descending automatic modes; apply arrangement independently within each group.
+- Manual, ascending and descending automatic modes.
 - Sort by original name or custom/effective display name.
 - Case-insensitive natural numeric ordering; numbers first in ascending mode (1, 2, 10, A, B).
 - Re-sort when items are added, deleted, enabled or renamed.
@@ -169,19 +170,6 @@ The menu should appear instantly, stay out of the way when not needed, and suppo
 - Reset query each opening (proposed); typing continues even after arrow navigation.
 - Proposed fuzzy algorithm: ordered subsequence scoring with contiguous/boundary bonuses and gap penalty; avoid broad unrelated results; no external search or indexing required.
 
-#### Search scope and tab visibility (Agreed)
-
-- Place an **All groups** checkbox beside the filter textbox inside the popup, not solely in Settings.
-- Unchecked: search only the active group; tabs remain visible even when filtering.
-- Checked with no non-whitespace query: display the active group normally with tabs visible.
-- Checked with a non-whitespace query: hide the entire tab strip and display matches from all enabled groups in a single compact grid, without group headings or separate sections.
-- Clearing the query restores the previously selected group and its original grid layout; unchecking All groups while filtering restores tabs and applies the existing query to that group.
-- Scope changes take effect immediately; preserve query and filter focus, select the first matching action, and keep the checkbox available while tabs are hidden.
-- Combined search does not change saved group membership, manual ordering or cell positions. Empty results still hide tabs in combined mode and display the no-results message.
-- Remember the checkbox preference between activations and persist it in JSON (proposed); reset only the query on reopening by default.
-- Proposed: rank combined results using the existing match scoring; break equal scores by group order, then configured within-group order, then stable action ID. Do not deduplicate distinct configured actions merely because their targets or names coincide.
-- Proposed: group navigation shortcuts are inactive while tabs are hidden by combined search. Escape always closes the entire popup.
-
 ### QAM-011 — Keyboard navigation (Agreed)
 
 - Arrow keys move selection left/right/up/down through the visible grid, including when filter holds focus.
@@ -189,7 +177,6 @@ The menu should appear instantly, stay out of the way when not needed, and suppo
 - Backspace edits query; Ctrl+A selects filter text; Tab moves focus between accessible controls.
 - Highlight current selection and keep it in the scroll viewport.
 - Work with filter disabled; mouse hover and click coexist with keyboard selection.
-- Alt+1 through Alt+9 select the corresponding visible group tab by configured tab order while the popup is open. Proposed: Ctrl+Tab and Ctrl+Shift+Tab cycle through groups, including groups beyond the first nine. These are popup-local commands, never additional global hotkeys.
 - Proposed: no wrapping by default; skip disabled items/empty cells; clamp selection in incomplete last row; Home/End and Page Up/Down optional.
 - Respect IME composition, AltGr, keyboard layout and text editing; proposed Shift+Left/Right retain text selection, Ctrl+Left/Right retain word navigation.
 - Provide accessible names, focus indication, screen reader support and high-contrast/reduced-motion fallback.
@@ -218,7 +205,7 @@ The menu should appear instantly, stay out of the way when not needed, and suppo
 
 ### QAM-014 — Settings window (Agreed/Proposed)
 
-- Separate window with General, Activation, Appearance/Grid, Position, Groups, Actions, Sorting, Filter/Navigation, Storage, Advanced and About sections.
+- Separate window with General, Activation, Appearance/Grid, Position, Actions, Sorting, Filter/Navigation, Storage, Advanced and About sections.
 - Live preview for appearance and layout, trigger recorder, action editor, icon picker, configuration folder selector.
 - Validate inputs; apply changes without restarting; support Apply/Cancel or immediate settings with explicit undo policy (proposed: draft + Apply/Cancel).
 - Reset individual settings categories without deleting actions; destructive reset requires confirmation.
@@ -242,17 +229,10 @@ The menu should appear instantly, stay out of the way when not needed, and suppo
 - Normal startup and operation require no administrator privileges.
 - A manually launched second invocation can signal the existing process to open popup/settings rather than starting another instance.
 
-### QAM-017 — Groups and tabs (Agreed/Proposed)
+### QAM-017 — Groups and tabs (Withdrawn)
 
-- Organise actions into user-defined groups, each presented as a tab in the popup. Examples: Development, Productivity, AI Tools and Utilities; these are examples, not compulsory preconfigured groups.
-- Switch tabs by mouse or Alt+1–9 while the popup is open; show shortcut hints on tabs (proposed). No fixed limit of nine groups; only the first nine receive numeric shortcuts automatically.
-- Create, rename, delete, duplicate and reorder groups; optional group icons; drag actions between groups or copy them (proposed management workflow).
-- Configure a default group and optionally remember the last selected group. Hide the tab strip for a single group and scroll horizontally when tabs overflow (proposed).
-- Each group inherits global layout and sorting settings; optional per-group grid/appearance overrides (proposed). Combined search uses global grid settings, not a mixture of group-specific dimensions.
-- Group ordering is independent of action ordering. Each action belongs to one group; copying creates a new action ID (proposed). Moving preserves the ID, icon and machine overrides; manual position is assigned in the destination group.
-- Proposed: deleting a nonempty group requires explicit confirmation and offers moving its actions to another group; never silently delete actions. Maintain at least one group; if no groups exist in a migrated or new configuration, create a default group.
-- Group membership and order are shared configuration; last selected group may remain machine-local. A missing or deleted selected group falls back to the configured default, then the first available group.
-- Groups and scope switching are initial-release requirements, not deferred enhancements.
+- Withdrawn in 0.3.0. All actions appear in one searchable grid; there are no groups, tabs, group shortcuts or search scopes.
+- Configurations written by earlier builds load unchanged: `groups` and `groupId` in `actions.json`, and the `groups` and `filter.searchAllGroups` settings, are ignored and dropped the next time the document is saved.
 
 ## 4. Technical architecture (Proposed)
 
@@ -313,7 +293,7 @@ Core targets `net10.0`; Windows and App target a suitable `net10.0-windows` TFM 
 
 ### 4.1 Layer responsibilities
 
-- **Core:** no WinUI/Win32 dependencies. Immutable or snapshot-based models; action registry, group projection, filtering, sorting, grid navigation, trigger state machine and validators.
+- **Core:** no WinUI/Win32 dependencies. Immutable or snapshot-based models; action registry, projection, filtering, sorting, grid navigation, trigger state machine and validators.
 - **Infrastructure:** JSON serializers, version migrations, atomic file store, conflict handling, icon asset persistence, backup and logging.
 - **Windows:** P/Invoke wrappers, SafeHandle/resource lifetime, monitor/window service, shell launchers and icon extraction, keyboard/mouse input, tray, startup and IPC.
 - **App:** WinUI 3 views and MVVM, popup lifecycle controller, settings workflows, UI dispatcher coordination, dependency composition.
@@ -329,7 +309,7 @@ Core targets `net10.0`; Windows and App target a suitable `net10.0-windows` TFM 
 | `IMonitorService` | Resolve monitors, DPI, work areas and placement |
 | `IActionExecutor` | Validate and execute supported action types |
 | `IActionRegistry` | Resolve executor by discriminated action type |
-| `IActionProjection` | Produce ordered group or combined search results from a configuration snapshot |
+| `IActionProjection` | Produce ordered, optionally filtered results from a configuration snapshot |
 | `IIconService` | Shell icons, extraction, decoding, fallback and cache |
 | `IConfigurationStore` | Load/validate/save versioned snapshots |
 | `IConfigurationWatcher` | Observe changes and debounce reloads |
@@ -341,14 +321,12 @@ Core targets `net10.0`; Windows and App target a suitable `net10.0-windows` TFM 
 
 Use cancellation tokens for I/O, bounded work queues and immutable configuration snapshots. Never perform disk, network, image decoding or blocking UI operations inside input hooks.
 
-### 4.3 Group and filter presentation state (Proposed)
+### 4.3 Filter presentation state (Proposed)
 
-- `ActionGroup`: stable GUID, display name, optional icon, order, optional layout/sort overrides. `ActionDefinition`: stable GUID plus required `GroupId` and group-relative manual order/cell. Persist groups and actions in the same document to avoid cross-file referential integrity failures when moving items.
-- `PopupViewModel`: `ActiveGroupId`, `Query`, `SearchAllGroups`, `IsCombinedSearch`, `ShowTabs`, `VisibleActions`, `SelectedActionId`. Derive combined mode from `SearchAllGroups && !string.IsNullOrWhiteSpace(Query)` and tabs from `!IsCombinedSearch` plus the single-group visibility preference. Keep active group identity unchanged during combined search.
-- Use a pure projection function over an immutable configuration snapshot, applying enabled-action filtering, group scope, ranking and deterministic ordering. Recompute on query, scope, group or snapshot changes; never write saved positions from the search view. Publish collection and selection coherently on the dispatcher; if using asynchronous filtering, cancel/discard stale results using a generation counter.
-- WinUI 3: bind tab strip visibility to derived state, use a horizontal scrollable group selector and `ItemsRepeater` with `UniformGridLayout` in a `ScrollViewer` where feasible. Keep the filter/checkbox outside the tab strip so they survive its collapse. Use popup-local routed keyboard events (including handled events where needed) and `KeyboardAccelerator` for Alt+digit and group cycling, respecting AltGr/IME, modal dialogs and text editing. Restore filter focus after checkbox activation or group switching as appropriate. Recalculate actual columns for keyboard navigation after layout changes.
-- When the filter is disabled, hide its scope checkbox and prevent combined-search mode. When configured as reveal-on-typing, reveal both controls together. Retain scope preference independently of temporary UI visibility.
-- External configuration reload: preserve active group/action IDs when valid; otherwise fall back deterministically and reproject the current search without executing any action.
+- `ActionDefinition`: stable GUID, manual order and optional fixed cell.
+- `PopupSession`: `Query`, `Projection` (visible actions), `SelectedIndex`. A pure projection over an immutable configuration snapshot applies enabled-action filtering, ranking and deterministic ordering. Recompute on query or snapshot changes; never write saved positions from the search view.
+- WinUI 3: `ItemsRepeater` with `UniformGridLayout` in a `ScrollViewer`; the column count follows the viewport width. Recalculate actual columns for keyboard navigation after layout changes.
+- External configuration reload: preserve the selected action when it is still visible; otherwise select the first item, without executing any action.
 
 ## 5. Windows integration details (Proposed)
 
@@ -371,7 +349,7 @@ Use cancellation tokens for I/O, bounded work queues and immutable configuration
 - Capture previous foreground HWND (`GetForegroundWindow`) before showing; on cancellation attempt restore only if still valid and appropriate. Avoid forcibly switching unrelated windows.
 - Use per-monitor DPI awareness V2 manifest; `MonitorFromPoint` / `MonitorFromWindow`, `GetMonitorInfo`, DPI conversion via `GetDpiForWindow` and `XamlRoot.RasterizationScale` (physical pixels for AppWindow placement, DIPs for XAML layout), `WM_DPICHANGED`, display/work-area changes.
 - Use `DesktopAcrylicBackdrop` for the transient popup and consider `MicaBackdrop` for settings; DWM rounded corners where supported. Prototype composition compatibility. Use opaque themed fallback if acrylic is unavailable, transparency disabled, high contrast enabled or remote session constraints apply. Avoid unsupported private APIs as baseline.
-- Dismiss on deactivation only when no owned popup/dialog/drag operation is active. Preserve selection during transient UI state where appropriate.
+- Do not dismiss on deactivation (see QAM-001); hide only on explicit dismissal. Preserve selection during transient UI state where appropriate.
 
 ### 5.3 Launching targets
 
@@ -389,10 +367,10 @@ Use cancellation tokens for I/O, bounded work queues and immutable configuration
 - Use safe data/resource-only module loading if required; no execution of resource source. Dispose HICON/HBITMAP with appropriate ownership-specific API; convert extracted icons to owned pixel buffers or PNG bytes before dispatching to the UI; do not share UI-affine XAML objects across worker threads.
 - Windows Imaging Component or `Windows.Graphics.Imaging.BitmapDecoder` for raster/ICO; SVG requires a vetted renderer or conversion to PNG with external references/scripts disabled. Validate size and decoding limits.
 - WinUI 3 drag/drop: `AllowDrop`, `DragOver`, `Drop`, `CanDrag`, `DragStarting`, `DataPackageView` and `StandardDataFormats.StorageItems` / text / URI where supported, shell virtual data formats if necessary. Start menu support is best effort due to shell data differences.
-- Simple two-level cache: process-lifetime dictionary keyed by action GUID containing UI-thread-owned `BitmapImage` or `SoftwareBitmapSource` objects, plus optimised PNGs in `<configuration root>/icon-cache/`. Retain decoded images across popup dismissal, tabs, filtering and theme changes. Group icons may use the same service with distinct IDs. Confine dictionary mutations to dispatcher or synchronise access.
+- Simple two-level cache: process-lifetime dictionary keyed by action GUID containing UI-thread-owned `BitmapImage` or `SoftwareBitmapSource` objects, plus optimised PNGs in `<configuration root>/icon-cache/`. Retain decoded images across popup dismissal, filtering and theme changes. Confine dictionary mutations to dispatcher or synchronise access.
 - Persist icon mode, default-only startup refresh preference, custom source descriptor and portable asset path, stable relative cache filename. No source-validation index, file hashing or periodic validation required. Store original raster bytes/extension or a portable extracted icon for EXE/DLL resources. Keep resource path and ID/index for editing. Never execute resource sources.
 - Generate aspect-preserving PNG at up to 256 physical pixels initially, or higher when configured icon DIPs × monitor scale requires it. Preserve alpha and centre in fixed-size tile; do not upscale during cache generation. Decode and resize off the UI thread using Windows Imaging Component or `Windows.Graphics.Imaging.BitmapDecoder` with `BitmapTransform`; encode PNG via `BitmapEncoder`. Use `BitmapImage.DecodePixelWidth` or `DecodePixelHeight` and `SetSourceAsync`, or `SoftwareBitmapSource.SetBitmapAsync` on the UI dispatcher. Release streams and native handles after loading; use premultiplied BGRA8 for SoftwareBitmapSource. SVG requires a safe renderer. Decode at sufficient display resolution; retain cache file independently of current memory resolution.
-- Startup: load configuration snapshot, initialise hidden popup and queue existing PNGs for all groups (active/default group first). For default mode with refresh enabled, queue extraction once after cached-image loading; otherwise leave valid PNGs unchanged. Recover missing/corrupt PNGs from source. Retain cached icon on extraction failure. Do not block readiness on these jobs.
+- Startup: load configuration snapshot, initialise hidden popup and queue existing PNGs for all actions. For default mode with refresh enabled, queue extraction once after cached-image loading; otherwise leave valid PNGs unchanged. Recover missing/corrupt PNGs from source. Retain cached icon on extraction failure. Do not block readiness on these jobs.
 - Add/edit/delete: queue only affected icon. A default target change, explicit default selection or new custom source regenerates its PNG. Delete action releases memory and removes its cache file; keep still-referenced original assets. Changing only a name/theme/position does not regenerate. No manual refresh commands.
 - Use `FileSystemWatcher` on accessible `icon-cache/` for changed/created/renamed/deleted files; debounce, reconcile after watcher overflow, retry incomplete writes briefly, update only matching action IDs. Compare own-write fingerprint or generation to suppress feedback loops without missing later external edits. A missing file triggers recovery; invalid external edits retain current image while reporting non-blocking status. Watcher recovery runs off UI thread.
 - Bounded asynchronous queue (proposed two workers), deduplicate jobs by action ID. Use generation tokens so a stale extraction cannot overwrite a newly selected source or newer external replacement. Write temporary PNG then atomically replace where supported; release handles promptly. Publish UI-owned images via `DispatcherQueue`; workers return decoded buffers or encoded bytes, never XAML image objects. No disk/network access on popup activation; DPI upgrades must run in background and preserve manually replaced content rather than overwrite it from the original source unless an explicit regeneration rule applies.
@@ -424,7 +402,7 @@ Use cancellation tokens for I/O, bounded work queues and immutable configuration
   logs/                    # bounded local diagnostics
 <selected configuration root>/
   settings.json            # shared appearance/behaviour
-  actions.json             # group definitions, action membership and saved manual positions
+  actions.json             # actions and saved manual positions
   icons/                   # original custom icon assets
   icon-cache/              # accessible optimised PNGs, stable name + GUID
   backups/                 # bounded backups (local or shared by explicit setting)
@@ -449,7 +427,7 @@ Default configuration root is the local application folder; custom root may be s
   "schemaVersion": 1,
   "revision": "example-revision-001",
   "appearance": {
-    "theme": "system",
+    "theme": "auto",
     "useWindowsAccentColor": true,
     "enableTransparency": true,
     "backdrop": "acrylic",
@@ -462,8 +440,6 @@ Default configuration root is the local application folder; custom root may be s
     "sizeMode": "auto",
     "widthDip": 560,
     "heightDip": 360,
-    "columns": 5,
-    "visibleRows": 3,
     "iconSizeDip": 48,
     "horizontalSpacingDip": 12,
     "verticalSpacingDip": 12,
@@ -474,17 +450,9 @@ Default configuration root is the local application folder; custom root may be s
   "filter": {
     "visibility": "always",
     "fuzzyEnabled": true,
-    "resetOnOpen": true,
-    "searchAllGroups": false,
-    "rememberSearchScope": true,
-    "hideTabsDuringGlobalSearch": true
+    "resetOnOpen": true
   },
-  "groups": {
-    "defaultGroupId": "8b4d2758-cc21-4501-aabe-74b201db7731",
-    "rememberLastGroup": true,
-    "hideTabsWhenSingleGroup": true
-  },
-  "popup": { "placement": "pointerMonitorCenter", "dismissOnFocusLoss": true, "toggleOnTrigger": true }
+  "popup": { "placement": "pointerMonitorCenter", "toggleOnTrigger": true }
 }
 ```
 
@@ -494,14 +462,9 @@ Default configuration root is the local application folder; custom root may be s
 {
   "schemaVersion": 2,
   "revision": "example-revision-002",
-  "groups": [
-    { "id": "8b4d2758-cc21-4501-aabe-74b201db7731", "name": "Development", "order": 0, "gridOverrides": null },
-    { "id": "16e8453c-22f8-4557-b428-c3797ca04f17", "name": "Productivity", "order": 1, "gridOverrides": null }
-  ],
   "actions": [
     {
       "id": "b1b67b48-58ac-4aba-a31b-495a2136da31",
-      "groupId": "8b4d2758-cc21-4501-aabe-74b201db7731",
       "type": "application",
       "originalName": "JetBrains Rider",
       "displayName": "01 - Rider",
@@ -516,14 +479,13 @@ Default configuration root is the local application folder; custom root may be s
     },
     {
       "id": "fdbcc0d6-7408-4f6a-817d-8d92c329bb01",
-      "groupId": "16e8453c-22f8-4557-b428-c3797ca04f17",
       "type": "website",
       "originalName": "GitHub",
       "displayName": null,
       "target": "https://github.com/",
       "enabled": true,
       "icon": { "mode": "default", "refreshOnStartup": true, "customSource": null, "assetPath": null, "cachePath": "icon-cache/github-fdbcc0d6-7408-4f6a-817d-8d92c329bb01.png" },
-      "manualOrder": 0,
+      "manualOrder": 1,
       "cell": null
     }
   ]
@@ -532,7 +494,7 @@ Default configuration root is the local application folder; custom root may be s
 
 **Icon schema rules:** missing `refreshOnStartup` defaults to true; only effective in default mode. Preserve custom source and preference when toggling. Validate managed cache/asset paths beneath the configuration root. Older configurations without cache paths may regenerate or copy existing local PNGs asynchronously if available; do not overwrite valid destination files during migration.
 
-**Group schema rules (proposed):** validate unique group/action IDs, existing group references, group-relative fixed-cell uniqueness and nonnegative orders; retain unknown fields according to migration policy. Migrate schema v1 ungrouped actions into a single default group, preserving IDs, manual positions and icon references. Settings additions are backward-compatible defaults; the example action schema is v2. A default group reference missing from a separately synchronised settings file must fall back safely. The `hideTabsDuringGlobalSearch` example value documents mandatory behaviour; it is not intended as a user-facing toggle unless the requirement changes.
+**Action schema rules:** validate unique action IDs, fixed-cell uniqueness and nonnegative orders; retain unknown fields according to migration policy. Settings additions are backward-compatible defaults. Group data from earlier builds is ignored (QAM-017 withdrawn).
 
 ### 6.4 local-settings.json example
 
@@ -542,8 +504,7 @@ Default configuration root is the local application folder; custom root may be s
   "startup": { "enabled": false, "delayMs": 0 },
   "activation": { "enabled": true, "triggers": [], "excludedProcesses": [] },
   "actionOverrides": {},
-  "popupOverrides": {},
-  "lastSelectedGroupId": null
+  "popupOverrides": {}
 }
 ```
 
@@ -589,7 +550,6 @@ This is an example only; initial trigger list is empty. Use typed discriminated 
 | Metric | Initial target |
 |---|---|
 | Warm popup activation | Aim under 50 ms typical; p95 under 100 ms from accepted trigger to visible interactive UI, excluding deliberate gesture detection delay |
-| Group switching | Aim under 30 ms |
 | Activation-path I/O | Zero synchronous disk/network operations, icon extraction or decoding |
 | Idle CPU | Near zero; average under 0.1% on reference machine over 5 minutes, measured with normal system noise noted |
 | Idle memory | Target under 50 MB private working set; validate realistic WinUI 3 / Windows App SDK baseline before treating as release gate |
@@ -601,7 +561,7 @@ This is an example only; initial trigger list is empty. Use typed discriminated 
 
 - Pre-initialise and reuse hidden WinUI 3 window, action view models, searchable metadata and decoded icons. Avoid opening animations by default and avoid recreating the menu on every trigger.
 - Accepted trigger → determine monitor/placement from available state → show window and populate from in-memory snapshot → focus filter/grid. Display names and fixed-size icon slots immediately. Cached icons appear with the first render; missing icons show placeholders and are replaced asynchronously without changing layout or selection. Filtering, navigation and action execution remain available before icons finish loading.
-- No synchronous filesystem/network access, source validation, image decoding or extraction on activation, tab switch or filtering. Use event-driven input, no continuous keyboard/mouse polling. Use UI virtualisation where practical for large collections.
+- No synchronous filesystem/network access, source validation, image decoding or extraction on activation or filtering. Use event-driven input, no continuous keyboard/mouse polling. Use UI virtualisation where practical for large collections.
 - Retain all decoded icons rather than optimise prematurely for memory; 200 icons at 64×64×4 bytes use about 3.1 MiB raw pixels, or 12.5 MiB at 128×128, excluding WinUI/rendering overhead. Memory target is advisory and must accommodate configured icon counts and DPI.
 - Measure cold versus warm startup separately; record accepted trigger, first rendered frame and interactive readiness; test with warm, missing and slow/unavailable icon sources. Publish reference machine, configuration size and measurement method. These are engineering targets, not verified performance claims.
 
@@ -613,7 +573,7 @@ Support keyboard-only workflows, UI Automation names, visible focus, contrast, s
 
 - Natural sort: 1/2/10, mixed case, leading zeros, punctuation, custom names, deterministic ties.
 - Filter ranking: exact/prefix/substring/fuzzy, disabled actions, no matches, preservation of manual layout.
-- Group projection: current/all scope × empty/whitespace/nonempty query; hidden tabs with no matches; query retention on scope changes; restore prior group; deterministic ties; duplicate targets; disabled actions; group deletion, reorder and migration; no persisted layout mutation.
+- Projection: empty/whitespace/nonempty query; no matches; deterministic ties; duplicate targets; disabled actions; loading configurations with retired groups; no persisted layout mutation.
 - Grid navigation: incomplete rows, empty cells, overflow, disabled actions, filtered grid.
 - Trigger matcher with fake clock: single vs double, timing boundary, repeat, unrelated input, modifier side, mouse/keyboard chord, hold, pause, overlapping triggers.
 - Path resolution: environment variables, relative paths, overrides, UNC, URLs and missing variables.
@@ -623,12 +583,11 @@ Support keyboard-only workflows, UI Automation names, visible focus, contrast, s
 
 - Real hotkeys and hooks; Alt/Win/Tab double tap, normal Alt+Tab/Win+E, JetBrains double Ctrl conflict, AltGr, stuck-key avoidance, injected input and elevated-window limitations.
 - Tray left/right click, Explorer restart, pause triggers, startup toggling, silent logon and second invocation.
-- Popup foreground activation and Escape restoration, click outside, context menu and drag operations.
-- Group tabs: Alt+1–9, Ctrl+Tab cycling, overflow, single-group mode, focus after checkbox and tab switching, cross-group drag/drop, global-search tab collapse and restoration; ensure local shortcuts do not leak to other applications.
+- Popup foreground activation and Escape restoration, click outside (launcher stays open), context menu and drag operations.
 - Mixed DPI, negative coordinates, taskbar positions, display hotplug, RDP and high contrast.
 - Icon extraction across DLL/EXE/ICO/raster/SVG, invalid sources and handle leaks.
 - Large/non-square image import, alpha preservation, no unwanted upscaling, original file retention, optimised PNG dimensions and mixed-DPI replacement.
-- Cold/missing/corrupt cache; default startup refresh enabled/disabled; custom mode never refreshes valid cache on startup; add/edit/delete; external PNG replacement, partial writes, watcher overflow and own-write suppression; failed extraction retaining previous icon, stale worker results and shared configuration changes. Verify nested checkbox state retention, single full-width source row, browser selection/cancel and absence of manual refresh commands. Verify all groups remain cached across open/close, filtering and group switching.
+- Cold/missing/corrupt cache; default startup refresh enabled/disabled; custom mode never refreshes valid cache on startup; add/edit/delete; external PNG replacement, partial writes, watcher overflow and own-write suppression; failed extraction retaining previous icon, stale worker results and shared configuration changes. Verify nested checkbox state retention, single full-width source row, browser selection/cancel and absence of manual refresh commands. Verify all icons remain cached across open/close and filtering.
 - Block icon I/O deliberately and assert popup, search, navigation and execution remain responsive; placeholders never change tile dimensions. Verify no synchronous activation-path I/O.
 - System/Light/Dark modes, live Windows theme changes, accent, high contrast, transparency fallback, consistent dialogs/context menus and unchanged cached icon identity.
 - All action types, Unicode paths, spaces, arguments/quoting, UAC cancellation and missing targets.
@@ -641,8 +600,8 @@ Support keyboard-only workflows, UI Automation names, visible focus, contrast, s
 | Phase | Deliverables | Exit criteria |
 |---|---|---|
 | 0 — Foundation | Agreed root solution and repository structure, projects, CI, core models, ADRs, WinUI 3 shell and native interop spikes | Build/test green; DPI, focus, acrylic fallback and trigger feasibility documented |
-| 1 — Core popup | Tray, single instance, standard configurable hotkeys, pre-initialised popup, group tabs, grid, current/all filtering, navigation, Escape, System/Light/Dark theme | End-to-end popup works without compulsory trigger; ordinary app launch works |
-| 2 — Action management | Editor, group management, action types, labels, custom icons, icon picker, simple persistent/in-memory icon cache, asynchronous image resizing, default-only startup refresh and accessible cache replacement, cross-group drag/drop and sorting | User can create and rearrange all supported actions and restore manual ordering |
+| 1 — Core popup | Tray, single instance, standard configurable hotkeys, pre-initialised popup, grid, filtering, navigation, Escape, System/Light/Dark theme | End-to-end popup works without compulsory trigger; ordinary app launch works |
+| 2 — Action management | Editor, action types, labels, custom icons, icon picker, simple persistent/in-memory icon cache, asynchronous image resizing, default-only startup refresh and accessible cache replacement, drag/drop and sorting | User can create and rearrange all supported actions and restore manual ordering |
 | 3 — Advanced activation | Double taps, holds, mouse buttons/chords, recorder, exclusions, conflict warnings | Gesture tests pass; suppression limitations documented; no stuck keys in tested cases |
 | 4 — Settings and storage | Complete settings, custom folder, portable mode, local overrides, backups, live reload, startup | Shared configuration works on two PCs; silent startup and conflict recovery tested |
 | 5 — Hardening and release | Accessibility, mixed DPI, performance, security review, docs, packaging | Release acceptance checklist passed; known limitations documented |
@@ -667,12 +626,10 @@ A phase is not a calendar commitment. Advanced input suppression, native backdro
 - [ ] No default compulsory activation gesture; usable through tray with zero configured triggers.
 - [ ] Configurable keyboard/mouse triggers, recorder, timing and pause; conflicts clearly explained.
 - [ ] Popup above ordinary windows, Escape cancellation, keyboard filtering/arrows/Enter and mouse launch.
-- [ ] Groups/tabs, Alt+1–9 selection, group ordering and management; all-groups checkbox inside popup.
-- [ ] With All groups checked and query nonempty, tabs disappear and matches form one grid; clearing query restores prior group; unchecking retains query and returns to current-group results. No-match and keyboard-navigation cases pass.
-- [ ] Width/height, rows/columns, icon size, names, appearance and positioning configurable.
+- [ ] Resizable window with minimum size, icon size, names, appearance and positioning configurable.
 - [ ] Custom icons from DLL/EXE/image/ICO and supported formats, with picker and portable assets.
 - [ ] Original custom images preserved; optimised accessible PNGs maintain aspect ratio and alpha, decode at appropriate DPI, and never require full-size originals during activation.
-- [ ] Popup immediately displays action metadata and cached icons/placeholders; no synchronous icon I/O; all decoded icons remain in memory across groups and dismissals.
+- [ ] Popup immediately displays action metadata and cached icons/placeholders; no synchronous icon I/O; all decoded icons remain in memory across dismissals.
 - [ ] Icon properties match the approved prototype: default/custom radio options, indented startup checkbox checked by default and disabled in custom mode, full-width custom textbox with folder button. Default-only startup refresh is asynchronous, external cache replacements reload, failures preserve previous icon, and no manual refresh controls exist.
 - [ ] System (default), Light and Dark modes apply live and consistently, respect accessibility/transparency and do not invalidate icons.
 - [ ] Drag/drop arrangement and natural numbers-first sorting by original/custom names; manual order preserved.
@@ -688,15 +645,14 @@ A phase is not a calendar commitment. Advanced input suppression, native backdro
 |---|---|
 | UI framework | **Resolved: WinUI 3.** Validate backdrop, focus and warm activation; exact stable SDK version still to be pinned. |
 | Trigger suppression | Pass-through default; advanced suppression opt-in only after safety testing |
-| Grid defaults | 5 columns, 3 visible rows, 48 DIP icons; illustrative only |
+| Grid defaults | 48 DIP icons; columns follow the window width |
 | Sorting locale | Invariant deterministic natural comparison; review locale expectations |
 | Settings apply model | Draft + Apply/Cancel |
 | Icon SVG library | Choose after security/licence review |
 | Sync conflict UI | Explicit reload/merge/overwrite; define exact merge UX |
-| Group and search defaults | First group fallback; remember last group and search scope; suppress group shortcuts during combined search (proposed) |
 | Installer and licence | Not yet selected |
 | Windows version/ARM64 | Windows 11 x64 initially; exact baseline and ARM64 later |
-| Additional features | Multiple profiles, nested groups, separators, custom action plugins, macros, optional usage-based sorting: future ideas only, not agreed requirements |
+| Additional features | Multiple profiles, separators, custom action plugins, macros, optional usage-based sorting: future ideas only, not agreed requirements |
 
 ## 13. Technical reference links
 
@@ -724,28 +680,16 @@ These are starting points for implementation research, not a claim that current 
 
 These text wireframes preserve the discussed interactive concepts, not working WinUI 3 controls. The supplied screenshot is the selected visual reference for Shortcut properties. The new wireframe adds the nested checkbox while retaining the rest of the layout.
 
-### 14.1 Main menu — grouped view
+### 14.1 Main menu
 
 ```text
-Quick Action Menu                                    ⚙
-[ Filter actions...                         ] □ All groups
-[ Development ] [ Productivity ] [ AI Tools ] [ Utilities ]
-     Alt+1           Alt+2          Alt+3        Alt+4
+[ 🔍 Filter actions...                      ]   ☀  ⚙  _
  [Rider]       [WebStorm]       [DataGrip]      [GitHub]
  [Terminal]    [Docker]         [PowerShell]    [Projects]
- ↑ ↓ ← → Navigate       Enter Open         Esc Close
+ ↑ ↓ ← → Navigate   Enter Open   Esc Close   Ctrl+, Settings      Alt+Alt Show launcher
 ```
 
-### 14.2 All-groups filtering — tabs hidden
-
-```text
-Quick Action Menu                                    ⚙
-[ term                                    × ] ☑ All groups
- [Terminal]     [Windows Terminal]
- ↑ ↓ ← → Navigate       Enter Open         Esc Close
-```
-
-Clearing filter restores tabs and previous group; unchecking retains query and restores current-group results. Fixed icon slots remain interactive while icons load.
+Filtering compacts matches into the same grid. Fixed icon slots remain interactive while icons load. The window resizes from its edges and corners.
 
 ### 14.3 Shortcut properties — selected layout with new checkbox
 
@@ -786,7 +730,7 @@ File mode enumerates embedded resources or previews an image; folder mode shows 
 ```text
 Appearance:  ● Windows theme   ○ Light   ○ Dark
 Grid:        Width [ Auto ]   Height [ Auto ]
-             Columns [ 5 ]    Rows [ 3 ]    Icon size [ 48 ]
+             Icon size [ 48 ]
              Spacing [ 12 ]   Padding [ 16 ]
              ☑ Show labels
 Arrangement: ● Manual  ○ A–Z  ○ Z–A
@@ -822,5 +766,8 @@ Tray menu: Open Quick Action Menu | Settings | Manage actions
 | 0.2.0 (living revision) | 2026-12-14 | Agreed WinUI 3 instead of WPF; revised UI architecture, native window/tray APIs, image pipeline, theming, deployment, references and validation plan. |
 
 | 0.2.0 (living revision) | 2026-12-14 | Agreed repository folder structure, root solution location, source and test project directories, documentation and root tooling files. |
+
+| 0.3.0 | 2026-12-14 | Withdrew QAM-017 groups/tabs and the search scope; one free-flowing, resizable grid without a column setting; the launcher always minimises to the notification area and hides on focus loss by default. |
+| 0.3.0 (living revision) | 2026-12-14 | Withdrew hiding on focus loss and `popup.hideOnFocusLoss` (it broke dragging items in from other windows); Auto/Light/Dark theme persisted as `appearance.theme`; Win+Win and Win chords as triggers (ADR 0003); Ctrl+, opens Settings. |
 
 Future revisions should retain requirement IDs, identify added/changed/deferred requirements, and update technical decisions and acceptance tests together. Keep the same specification version and filename until an explicit version change is requested. This document is the project baseline, not a frozen contract.

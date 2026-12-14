@@ -1,5 +1,4 @@
 using QuickActionMenu.Core.Actions;
-using QuickActionMenu.Core.Groups;
 
 namespace QuickActionMenu.Core.Tests;
 
@@ -8,11 +7,8 @@ namespace QuickActionMenu.Core.Tests;
 /// </summary>
 internal static class TestData
 {
-    public static ActionGroup Group(string name, int order) => new(Guid.NewGuid(), name, order);
-
     public static ActionDefinition Action(
         string originalName,
-        Guid groupId,
         int manualOrder = 0,
         string? displayName = null,
         bool enabled = true,
@@ -20,7 +16,6 @@ internal static class TestData
         new()
         {
             Id = id ?? Guid.NewGuid(),
-            GroupId = groupId,
             Type = ActionType.Application,
             OriginalName = originalName,
             DisplayName = displayName,

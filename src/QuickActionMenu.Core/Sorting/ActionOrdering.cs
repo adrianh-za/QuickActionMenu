@@ -3,7 +3,7 @@ using QuickActionMenu.Core.Actions;
 namespace QuickActionMenu.Core.Sorting;
 
 /// <summary>
-/// Arrangement mode, applied independently within each group (spec QAM-009).
+/// Arrangement mode (spec QAM-009).
 /// </summary>
 public enum SortMode
 {
@@ -32,7 +32,7 @@ public sealed record SortOptions(SortMode Mode = SortMode.Manual, SortNameSource
 }
 
 /// <summary>
-/// Orders actions within a group. Never mutates <see cref="ActionDefinition.ManualOrder"/>, so switching from an
+/// Orders actions. Never mutates <see cref="ActionDefinition.ManualOrder"/>, so switching from an
 /// automatic mode back to <see cref="SortMode.Manual"/> restores the manual arrangement.
 /// </summary>
 public static class ActionOrdering

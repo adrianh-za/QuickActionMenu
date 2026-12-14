@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="QuickActionMenu.App.Views.SettingsWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Quick Action Menu Settings">
+    <Grid x:Name="Root" RowSpacing="16" Padding="24" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <ScrollViewer x:Name="Fields" VerticalScrollBarVisibility="Auto">
+            <StackPanel MaxWidth="560" Spacing="20">
+                <TextBlock Text="Settings" Style="{StaticResource TitleTextBlockStyle}" />
+
+                <StackPanel Spacing="8">
+                    <TextBlock Text="Appearance" Style="{StaticResource SubtitleTextBlockStyle}" />
+                    <ComboBox x:Name="ThemeChoice" Header="Theme" HorizontalAlignment="Stretch">
+                        <ComboBoxItem Content="Auto (follow Windows)" />
+                        <ComboBoxItem Content="Light" />
+                        <ComboBoxItem Content="Dark" />
+                    </ComboBox>
+                </StackPanel>
+
+                <StackPanel Spacing="8">
+                    <TextBlock Text="Activation" Style="{StaticResource SubtitleTextBlockStyle}" />
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBox
+                            x:Name="TriggerBox"
+                            Header="Global shortcut"
+                            IsReadOnly="True"
+                            PlaceholderText="None"
+                            AutomationProperties.HelpText="Focus this box and press a shortcut to record it" />
+                        <Button
+                            x:Name="ClearTrigger"
+                            Grid.Column="1"
+                            VerticalAlignment="Bottom"
+                            Content="Clear"
+                            AutomationProperties.Name="Clear global shortcut"
+                            Click="OnClearTrigger" />
+                        <Button
+                            x:Name="DefaultTrigger"
+                            Grid.Column="2"
+                            VerticalAlignment="Bottom"
+                            Content="Default"
+                            AutomationProperties.Name="Use the default global shortcut, Alt Alt"
+                            Click="OnDefaultTrigger" />
+                    </Grid>
+                    <TextBlock
+                        Text="Click the box, then press a combination such as Ctrl+Shift+Space or Win+P, or tap Alt, Ctrl, Shift or Win twice. Esc cancels."
+                        Style="{StaticResource CaptionTextBlockStyle}"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        TextWrapping="Wrap" />
+                </StackPanel>
+
+                <StackPanel Spacing="8">
+                    <TextBlock Text="Grid" Style="{StaticResource SubtitleTextBlockStyle}" />
+                    <ComboBox x:Name="IconSize" Header="Icon size" HorizontalAlignment="Stretch" />
+                </StackPanel>
+
+                <StackPanel Spacing="8">
+                    <TextBlock Text="Sorting" Style="{StaticResource SubtitleTextBlockStyle}" />
+                    <ComboBox x:Name="SortOrder" Header="Action order" HorizontalAlignment="Stretch">
+                        <ComboBoxItem Content="Manual" />
+                        <ComboBoxItem Content="Name ascending" />
+                        <ComboBoxItem Content="Name descending" />
+                    </ComboBox>
+                    <ComboBox x:Name="NameSource" Header="Name used for sorting" HorizontalAlignment="Stretch">
+                        <ComboBoxItem Content="Display name" />
+                        <ComboBoxItem Content="Original name" />
+                    </ComboBox>
+                </StackPanel>
+
+                <StackPanel Spacing="8">
+                    <TextBlock Text="Search" Style="{StaticResource SubtitleTextBlockStyle}" />
+                    <ComboBox x:Name="FilterVisibilityChoice" Header="Filter box" HorizontalAlignment="Stretch">
+                        <ComboBoxItem Content="Always show" />
+                        <ComboBoxItem Content="Reveal when typing" />
+                        <ComboBoxItem Content="Hide and disable" />
+                    </ComboBox>
+                    <CheckBox x:Name="Fuzzy" Content="Include fuzzy matches" />
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+
+        <Grid Grid.Row="1" MaxWidth="560" ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock x:Name="Status" VerticalAlignment="Center" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                <Button x:Name="CancelButton" Content="Cancel" Click="OnCancel" />
+                <Button x:Name="SaveButton" Content="Save" Style="{StaticResource AccentButtonStyle}" Click="OnSave" />
+            </StackPanel>
+        </Grid>
+    </Grid>
+</Window>

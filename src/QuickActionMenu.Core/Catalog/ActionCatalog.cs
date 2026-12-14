@@ -1,85 +1,54 @@
 using System.Collections.Immutable;
 using QuickActionMenu.Core.Actions;
-using QuickActionMenu.Core.Groups;
 
 namespace QuickActionMenu.Core.Catalog;
 
 /// <summary>
-/// Immutable snapshot of groups and their actions, persisted together in <c>actions.json</c> (spec §4.3, §6.3).
+/// Immutable snapshot of the configured actions, persisted in <c>actions.json</c> (spec §6.3).
 /// </summary>
 /// <remarks>
-/// Lookups tolerate invalid input (duplicate IDs keep the first occurrence) so a snapshot can always be
-/// projected; use <see cref="CatalogValidator"/> to report problems before accepting a candidate snapshot.
+/// The snapshot tolerates invalid input so it can always be projected; use <see cref="CatalogValidator"/> to report
+/// problems before accepting a candidate snapshot.
 /// </remarks>
 public sealed class ActionCatalog
 {
-    private readonly Dictionary<Guid, ActionGroup> _groupsById = [];
-    private readonly Dictionary<Guid, int> _groupIndexById = [];
-    private readonly Dictionary<Guid, ImmutableArray<ActionDefinition>> _actionsByGroup;
-
-    public ActionCatalog(IEnumerable<ActionGroup> groups, IEnumerable<ActionDefinition> actions)
+    public ActionCatalog(IEnumerable<ActionDefinition> actions)
     {
-        ArgumentNullException.ThrowIfNull(groups);
         ArgumentNullException.ThrowIfNull(actions);
-
-        Groups = [.. groups.OrderBy(static g => g.Order).ThenBy(static g => g.Id)];
         Actions = [.. actions];
-
-        for (var i = 0; i < Groups.Length; i++)
-        {
-            var group = Groups[i];
-            if (_groupsById.TryAdd(group.Id, group))
-            {
-                _groupIndexById[group.Id] = i;
-            }
-        }
-
-        _actionsByGroup = Actions
-            .GroupBy(static a => a.GroupId)
-            .ToDictionary(static g => g.Key, static g => g.ToImmutableArray());
     }
 
-    /// <summary>An empty catalog with no groups and no actions.</summary>
-    public static ActionCatalog Empty { get; } = new([], []);
-
-    /// <summary>Groups in tab order (by <see cref="ActionGroup.Order"/>, then ID for determinism).</summary>
-    public ImmutableArray<ActionGroup> Groups { get; }
+    /// <summary>An empty catalog with no actions.</summary>
+    public static ActionCatalog Empty { get; } = new([]);
 
     /// <summary>All actions, in persisted order.</summary>
     public ImmutableArray<ActionDefinition> Actions { get; }
 
-    public ActionGroup? FindGroup(Guid groupId) => _groupsById.GetValueOrDefault(groupId);
-
-    /// <summary>Zero-based tab position of a group, or -1 when the group does not exist.</summary>
-    public int GetGroupIndex(Guid groupId) => _groupIndexById.TryGetValue(groupId, out var index) ? index : -1;
-
-    /// <summary>All actions in a group (enabled and disabled), unordered.</summary>
-    public ImmutableArray<ActionDefinition> GetActionsInGroup(Guid groupId) =>
-        _actionsByGroup.TryGetValue(groupId, out var actions) ? actions : [];
-
     /// <summary>
-    /// Resolves the group to display: the preferred group if it exists, otherwise the default group,
-    /// otherwise the first group in tab order (spec QAM-017). Returns <see langword="null"/> when there are no groups.
+    /// Returns a catalog in which each fixed cell is held by at most one action: the first in persisted order keeps it
+    /// and later ones fall back to compact placement (no cell). Catalogs from grouped builds could repeat a cell in
+    /// different groups, which was valid then; with one grid those repeats cannot all be honoured, but they must not
+    /// stop the catalog loading. Returns this instance when there is nothing to release.
     /// </summary>
-    public ActionGroup? ResolveGroup(Guid? preferredGroupId, Guid? defaultGroupId)
+    public ActionCatalog WithoutDuplicateCells()
     {
-        if (preferredGroupId is { } preferred && FindGroup(preferred) is { } preferredGroup)
+        var taken = new HashSet<GridCell>();
+        var builder = ImmutableArray.CreateBuilder<ActionDefinition>(Actions.Length);
+        var changed = false;
+        foreach (var action in Actions)
         {
-            return preferredGroup;
+            // Negative cells are left for the validator to report.
+            if (action.Cell is { Row: >= 0, Column: >= 0 } cell && !taken.Add(cell))
+            {
+                builder.Add(action with { Cell = null });
+                changed = true;
+            }
+            else
+            {
+                builder.Add(action);
+            }
         }
 
-        if (defaultGroupId is { } fallback && FindGroup(fallback) is { } defaultGroup)
-        {
-            return defaultGroup;
-        }
-
-        return Groups.IsEmpty ? null : Groups[0];
+        return changed ? new ActionCatalog(builder.MoveToImmutable()) : this;
     }
-
-    /// <summary>
-    /// Returns this catalog, or a copy containing a single new group when there are no groups.
-    /// At least one group must always exist (spec QAM-017).
-    /// </summary>
-    public ActionCatalog EnsureAtLeastOneGroup(Guid newGroupId, string newGroupName) =>
-        Groups.IsEmpty ? new ActionCatalog([new ActionGroup(newGroupId, newGroupName, 0)], Actions) : this;
 }

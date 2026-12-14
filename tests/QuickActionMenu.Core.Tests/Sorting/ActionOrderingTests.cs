@@ -5,12 +5,10 @@ namespace QuickActionMenu.Core.Tests.Sorting;
 
 public sealed class ActionOrderingTests
 {
-    private static readonly Guid GroupId = Guid.NewGuid();
-
     [Fact]
     public void Order_Manual_UsesManualOrder()
     {
-        var actions = new[] { Action("B", GroupId, 0), Action("A", GroupId, 2), Action("C", GroupId, 1) };
+        var actions = new[] { Action("B", 0), Action("A", 2), Action("C", 1) };
 
         var ordered = ActionOrdering.Order(actions, new SortOptions(SortMode.Manual));
 
@@ -20,7 +18,7 @@ public sealed class ActionOrderingTests
     [Fact]
     public void Order_ManualWithEqualOrder_BreaksTieById()
     {
-        var actions = new[] { Action("X", GroupId, 0, id: OrderedId(2)), Action("Y", GroupId, 0, id: OrderedId(1)) };
+        var actions = new[] { Action("X", 0, id: OrderedId(2)), Action("Y", 0, id: OrderedId(1)) };
 
         var ordered = ActionOrdering.Order(actions, new SortOptions(SortMode.Manual));
 
@@ -30,7 +28,7 @@ public sealed class ActionOrderingTests
     [Fact]
     public void Order_Ascending_NaturalNumbersFirst()
     {
-        var actions = new[] { Action("B", GroupId), Action("10", GroupId), Action("A", GroupId), Action("2", GroupId) };
+        var actions = new[] { Action("B"), Action("10"), Action("A"), Action("2") };
 
         var ordered = ActionOrdering.Order(actions, new SortOptions(SortMode.Ascending));
 
@@ -40,7 +38,7 @@ public sealed class ActionOrderingTests
     [Fact]
     public void Order_Descending_ReversesPrimaryComparison()
     {
-        var actions = new[] { Action("B", GroupId), Action("10", GroupId), Action("A", GroupId), Action("2", GroupId) };
+        var actions = new[] { Action("B"), Action("10"), Action("A"), Action("2") };
 
         var ordered = ActionOrdering.Order(actions, new SortOptions(SortMode.Descending));
 
@@ -50,7 +48,7 @@ public sealed class ActionOrderingTests
     [Fact]
     public void Order_ByDisplayName_UsesCustomName()
     {
-        var actions = new[] { Action("Alpha", GroupId, displayName: "Zulu"), Action("Bravo", GroupId) };
+        var actions = new[] { Action("Alpha", displayName: "Zulu"), Action("Bravo") };
 
         var ordered = ActionOrdering.Order(actions, new SortOptions(SortMode.Ascending, SortNameSource.Display));
 
@@ -60,7 +58,7 @@ public sealed class ActionOrderingTests
     [Fact]
     public void Order_ByOriginalName_IgnoresCustomName()
     {
-        var actions = new[] { Action("Bravo", GroupId), Action("Alpha", GroupId, displayName: "Zulu") };
+        var actions = new[] { Action("Bravo"), Action("Alpha", displayName: "Zulu") };
 
         var ordered = ActionOrdering.Order(actions, new SortOptions(SortMode.Ascending, SortNameSource.Original));
 
@@ -73,10 +71,10 @@ public sealed class ActionOrderingTests
         // Same original name; effective names decide, then ID, regardless of direction.
         var actions = new[]
         {
-            Action("Tool", GroupId, displayName: "B", id: OrderedId(1)),
-            Action("Tool", GroupId, displayName: "A", id: OrderedId(2)),
-            Action("Tool", GroupId, id: OrderedId(4)),
-            Action("Tool", GroupId, id: OrderedId(3)),
+            Action("Tool", displayName: "B", id: OrderedId(1)),
+            Action("Tool", displayName: "A", id: OrderedId(2)),
+            Action("Tool", id: OrderedId(4)),
+            Action("Tool", id: OrderedId(3)),
         };
 
         var ordered = ActionOrdering.Order(actions, new SortOptions(SortMode.Descending, SortNameSource.Original)).ToList();
@@ -87,7 +85,7 @@ public sealed class ActionOrderingTests
     [Fact]
     public void Order_SwitchingAutomaticToManual_RestoresManualOrder()
     {
-        var actions = new[] { Action("C", GroupId, 0), Action("A", GroupId, 1), Action("B", GroupId, 2) };
+        var actions = new[] { Action("C", 0), Action("A", 1), Action("B", 2) };
 
         _ = ActionOrdering.Order(actions, new SortOptions(SortMode.Ascending)).ToList();
         var manual = ActionOrdering.Order(actions, new SortOptions(SortMode.Manual));

@@ -8,7 +8,7 @@
 
 | Project | TFM | Responsibility |
 |---|---|---|
-| `QuickActionMenu.Core` | `net10.0` | Pure domain logic with no WinUI/Win32 dependencies: immutable configuration snapshots, action registry, group projection, filtering, sorting, grid navigation, trigger state machine and validators. |
+| `QuickActionMenu.Core` | `net10.0` | Pure domain logic with no WinUI/Win32 dependencies: immutable configuration snapshots, action registry, projection, filtering, sorting, grid navigation, trigger state machine and validators. |
 | `QuickActionMenu.Infrastructure` | `net10.0` | JSON serialisation (System.Text.Json), schema migrations, atomic file store, conflict handling, icon asset persistence, backups and logging. |
 | `QuickActionMenu.Windows` | `net10.0-windows10.0.26100.0` | Win32 interop: P/Invoke and `SafeHandle` lifetimes, hotkeys and low-level hooks, monitors/DPI, shell launching, icon extraction, tray, startup registration and single-instance IPC. |
 | `QuickActionMenu.App` | `net10.0-windows10.0.26100.0` | WinUI 3 executable (`QuickActionMenu.exe`): views, MVVM view models, popup lifecycle controller, settings workflows, dispatcher coordination and DI composition root. |
@@ -32,11 +32,11 @@ App ──► Core
 
 | Namespace | Contents |
 |---|---|
-| `Core.Actions`, `Core.Groups` | Immutable `ActionDefinition`, `ActionGroup`, launch and icon settings (QAM-005/006/007/017). |
-| `Core.Catalog` | `ActionCatalog` snapshot of groups and actions, group fallback resolution, `CatalogValidator` (§6.3 rules). |
+| `Core.Actions` | Immutable `ActionDefinition`, launch and icon settings (QAM-005/006/007). |
+| `Core.Catalog` | `ActionCatalog` snapshot of the actions, `CatalogValidator` (§6.3 rules). |
 | `Core.Sorting` | `NaturalStringComparer` and `ActionOrdering` for manual/ascending/descending arrangement (QAM-009). |
 | `Core.Filtering` | `ActionMatcher`: exact > prefix > substring > fuzzy ranking over original and effective names (QAM-010). |
-| `Core.Projection` | `ActionProjection` (pure catalog → visible items) and `PopupSession` (immutable popup state: query, scope, active group, selection). |
+| `Core.Projection` | `ActionProjection` (pure catalog → visible items) and `PopupSession` (immutable popup state: query, selection). |
 | `Core.Navigation` | `GridNavigator` row-major keyboard movement (QAM-011). |
 
 Decisions:
@@ -47,8 +47,8 @@ Decisions:
 - **Fuzzy matching** is a dynamic programme over (query character, name position) with word-boundary and contiguity
   bonuses and a capped gap penalty, so it runs in O(query × name). Matches scoring under two points per query
   character are rejected as unrelated.
-- **Combined search** keeps the active group ID unchanged, so clearing the query restores the previous group.
-  Group switching (Alt+1–9, Ctrl+Tab) is ignored while tabs are hidden.
+- **No groups:** groups and tabs (QAM-017) were withdrawn; every enabled action is in one grid. Group data written by
+  earlier builds is ignored on load and removed on the next save.
 - **Fixed-cell layout** (gaps between items) is not yet projected; it will arrive with drag/drop (milestone 2).
 
 ## Deployment baseline
