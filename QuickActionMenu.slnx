@@ -1,0 +1,50 @@
+<Solution>
+  <Configurations>
+    <Platform Name="Any CPU" />
+    <Platform Name="x64" />
+  </Configurations>
+  <Folder Name="/SolutionFolder/">
+    <File Path=".editorconfig" />
+    <File Path=".gitattributes" />
+    <File Path=".gitignore" />
+    <File Path="AGENTS.md" />
+    <File Path="CLAUDE.md" />
+    <File Path="Directory.Build.props" />
+    <File Path="Directory.Packages.props" />
+    <File Path="global.json" />
+    <File Path="LICENSE" />
+    <File Path="README.md" />
+  </Folder>
+  <Folder Name="/SolutionFolder/.github/" />
+  <Folder Name="/SolutionFolder/.github/workflows/">
+    <File Path=".github/workflows/build.yml" />
+    <File Path=".github/workflows/release.yml" />
+    <File Path=".github/workflows/test.yml" />
+  </Folder>
+  <Folder Name="/SolutionFolder/docs/">
+    <File Path="docs/Architecture.md" />
+    <File Path="docs/Specification.md" />
+  </Folder>
+  <Folder Name="/SolutionFolder/docs/decisions/">
+    <File Path="docs/decisions/0000-adr-template.md" />
+    <File Path="docs/decisions/0001-use-winui3.md" />
+    <File Path="docs/decisions/0002-repository-structure.md" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/QuickActionMenu.App/QuickActionMenu.App.csproj">
+      <Platform Solution="*|Any CPU" Project="x64" />
+    </Project>
+    <Project Path="src/QuickActionMenu.Core/QuickActionMenu.Core.csproj" />
+    <Project Path="src/QuickActionMenu.Infrastructure/QuickActionMenu.Infrastructure.csproj" />
+    <Project Path="src/QuickActionMenu.Windows/QuickActionMenu.Windows.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <File Path="tests/Directory.Build.props" />
+    <Project Path="tests/QuickActionMenu.App.Tests/QuickActionMenu.App.Tests.csproj">
+      <Platform Solution="*|Any CPU" Project="x64" />
+    </Project>
+    <Project Path="tests/QuickActionMenu.Core.Tests/QuickActionMenu.Core.Tests.csproj" />
+    <Project Path="tests/QuickActionMenu.Infrastructure.Tests/QuickActionMenu.Infrastructure.Tests.csproj" />
+    <Project Path="tests/QuickActionMenu.Windows.Tests/QuickActionMenu.Windows.Tests.csproj" />
+  </Folder>
+</Solution>
