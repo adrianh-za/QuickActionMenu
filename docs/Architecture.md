@@ -28,6 +28,29 @@ App ──► Core
 - `App` is the only composition root and the only project referencing the Windows App SDK.
 - Introduce interfaces only at meaningful platform/storage boundaries (spec §4.1, §4.2).
 
+## Core domain
+
+| Namespace | Contents |
+|---|---|
+| `Core.Actions`, `Core.Groups` | Immutable `ActionDefinition`, `ActionGroup`, launch and icon settings (QAM-005/006/007/017). |
+| `Core.Catalog` | `ActionCatalog` snapshot of groups and actions, group fallback resolution, `CatalogValidator` (§6.3 rules). |
+| `Core.Sorting` | `NaturalStringComparer` and `ActionOrdering` for manual/ascending/descending arrangement (QAM-009). |
+| `Core.Filtering` | `ActionMatcher`: exact > prefix > substring > fuzzy ranking over original and effective names (QAM-010). |
+| `Core.Projection` | `ActionProjection` (pure catalog → visible items) and `PopupSession` (immutable popup state: query, scope, active group, selection). |
+| `Core.Navigation` | `GridNavigator` row-major keyboard movement (QAM-011). |
+
+Decisions:
+
+- **Sort locale:** natural ordering compares text by upper-invariant UTF-16 code unit, not locale collation, so a
+  shared configuration sorts identically on every machine. Accented letters sort after unaccented ones.
+- **Disabled actions** are excluded from the popup projection entirely; they remain visible in settings.
+- **Fuzzy matching** is a dynamic programme over (query character, name position) with word-boundary and contiguity
+  bonuses and a capped gap penalty, so it runs in O(query × name). Matches scoring under two points per query
+  character are rejected as unrelated.
+- **Combined search** keeps the active group ID unchanged, so clearing the query restores the previous group.
+  Group switching (Alt+1–9, Ctrl+Tab) is ignored while tabs are hidden.
+- **Fixed-cell layout** (gaps between items) is not yet projected; it will arrive with drag/drop (milestone 2).
+
 ## Deployment baseline
 
 - Windows 11, x64 initially (`TargetPlatformMinVersion` 10.0.22000.0).
