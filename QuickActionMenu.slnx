@@ -23,6 +23,7 @@
   </Folder>
   <Folder Name="/SolutionFolder/docs/">
     <File Path="docs/Architecture.md" />
+    <File Path="docs/ImplementationPlan.md" />
     <File Path="docs/Specification.md" />
   </Folder>
   <Folder Name="/SolutionFolder/docs/decisions/">

@@ -33,6 +33,7 @@ self-contained win-x64 build and attaches the zip and its checksum file to a Git
 
 - [Specification](docs/Specification.md)
 - [Architecture](docs/Architecture.md)
+- [Implementation plan](docs/ImplementationPlan.md)
 - [Contributor and agent guidelines](AGENTS.md)
 
 ## License

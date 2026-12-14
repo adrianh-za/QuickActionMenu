@@ -647,6 +647,8 @@ Support keyboard-only workflows, UI Automation names, visible focus, contrast, s
 | 4 — Settings and storage | Complete settings, custom folder, portable mode, local overrides, backups, live reload, startup | Shared configuration works on two PCs; silent startup and conflict recovery tested |
 | 5 — Hardening and release | Accessibility, mixed DPI, performance, security review, docs, packaging | Release acceptance checklist passed; known limitations documented |
 
+Progress against these milestones is tracked in [ImplementationPlan.md](ImplementationPlan.md).
+
 A phase is not a calendar commitment. Advanced input suppression, native backdrop and shell icon handling are the principal technical risks; prototype early rather than leaving them to release hardening.
 
 ### Build and release (Proposed)
