@@ -1,0 +1,37 @@
+<Project>
+  <!-- Shared build settings for every project in the repository. -->
+  <PropertyGroup>
+    <LangVersion>14.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Deterministic>true</Deterministic>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <!-- Shared Windows baseline: Windows 11 x64 initially (spec §2). -->
+  <PropertyGroup>
+    <QamWindowsTargetFramework>net10.0-windows10.0.26100.0</QamWindowsTargetFramework>
+    <QamWindowsMinVersion>10.0.22000.0</QamWindowsMinVersion>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <Product>Quick Action Menu</Product>
+    <Authors>Adrian</Authors>
+    <Copyright>Copyright (c) 2026 Adrian</Copyright>
+    <VersionPrefix>0.1.0</VersionPrefix>
+    <NeutralLanguage>en</NeutralLanguage>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(GITHUB_ACTIONS)' == 'true'">
+    <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
+  </PropertyGroup>
+
+  <!-- Production projects expose internals to their matching test project. -->
+  <ItemGroup Condition="!$(MSBuildProjectName.EndsWith('.Tests'))">
+    <InternalsVisibleTo Include="$(MSBuildProjectName).Tests" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,12 @@
+# Normalize text files to LF
+* text=auto
+
+# Explicitly enforce LF for source files
+*.cs       text eol=lf
+*.csproj   text eol=lf
+*.props    text eol=lf
+*.targets  text eol=lf
+*.sln      text eol=lf
+*.slnx     text eol=lf
+*.json     text eol=lf
+*.md       text eol=lf

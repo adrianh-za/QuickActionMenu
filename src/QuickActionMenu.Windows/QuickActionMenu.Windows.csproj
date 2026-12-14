@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Win32 interop: input hooks, hotkeys, monitors, shell launch, icon extraction, tray, startup and IPC (spec §4.1). -->
+  <PropertyGroup>
+    <TargetFramework>$(QamWindowsTargetFramework)</TargetFramework>
+    <TargetPlatformMinVersion>$(QamWindowsMinVersion)</TargetPlatformMinVersion>
+    <SupportedOSPlatformVersion>$(QamWindowsMinVersion)</SupportedOSPlatformVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\QuickActionMenu.Core\QuickActionMenu.Core.csproj" />
+  </ItemGroup>
+</Project>

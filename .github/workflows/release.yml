@@ -1,0 +1,78 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to release (e.g. 0.1.0). A matching v-prefixed tag is created.'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Publish and release (win-x64)
+    runs-on: windows-latest
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Resolve version
+        id: version
+        shell: pwsh
+        # Untrusted values are passed through env, never interpolated into the script,
+        # and must be a strict SemVer 2.0.0 version before any later step uses them.
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          $version = if ($env:EVENT_NAME -eq 'workflow_dispatch') { $env:INPUT_VERSION } else { $env:REF_NAME -replace '^v', '' }
+          $semVer = '^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?\z'
+          if ($version -cnotmatch $semVer) {
+            Write-Error "Version '$version' is not a valid SemVer 2.0.0 version (e.g. 0.1.0 or 0.2.0-beta.1)."
+            exit 1
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "tag=v$version"    >> $env:GITHUB_OUTPUT
+
+      - name: Test
+        run: dotnet test --solution QuickActionMenu.slnx -c Release
+
+      - name: Publish
+        run: >
+          dotnet publish src/QuickActionMenu.App/QuickActionMenu.App.csproj
+          -c Release -r win-x64 --self-contained true
+          -p:Version=${{ steps.version.outputs.version }}
+          -o publish/QuickActionMenu
+
+      - name: Package
+        id: package
+        shell: pwsh
+        run: |
+          $zip = "QuickActionMenu-${{ steps.version.outputs.version }}-win-x64.zip"
+          Compress-Archive -Path publish/QuickActionMenu/* -DestinationPath $zip
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $zip" | Out-File "$zip.sha256" -Encoding ascii -NoNewline
+          "zip=$zip" >> $env:GITHUB_OUTPUT
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: >
+          gh release create ${{ steps.version.outputs.tag }}
+          ${{ steps.package.outputs.zip }} ${{ steps.package.outputs.zip }}.sha256
+          --target ${{ github.sha }}
+          --title "Quick Action Menu ${{ steps.version.outputs.version }}"
+          --generate-notes
+          ${{ contains(steps.version.outputs.version, '-') && '--prerelease' || '' }}

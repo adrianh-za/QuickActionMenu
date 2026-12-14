@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(QamWindowsTargetFramework)</TargetFramework>
+    <TargetPlatformMinVersion>$(QamWindowsMinVersion)</TargetPlatformMinVersion>
+    <SupportedOSPlatformVersion>$(QamWindowsMinVersion)</SupportedOSPlatformVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\QuickActionMenu.Windows\QuickActionMenu.Windows.csproj" />
+  </ItemGroup>
+</Project>

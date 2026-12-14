@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(QamWindowsTargetFramework)</TargetFramework>
+    <TargetPlatformMinVersion>$(QamWindowsMinVersion)</TargetPlatformMinVersion>
+    <SupportedOSPlatformVersion>$(QamWindowsMinVersion)</SupportedOSPlatformVersion>
+    <Platforms>x64</Platforms>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">win-x64</RuntimeIdentifier>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\QuickActionMenu.App\QuickActionMenu.App.csproj" />
+  </ItemGroup>
+</Project>

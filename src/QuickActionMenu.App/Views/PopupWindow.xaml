@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="QuickActionMenu.App.Views.PopupWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Quick Action Menu">
+
+    <!-- Placeholder for the popup grid (QAM-001, QAM-003, QAM-010, QAM-017). -->
+    <Grid>
+        <TextBlock
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            Text="Quick Action Menu" />
+    </Grid>
+</Window>
