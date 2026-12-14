@@ -12,5 +12,7 @@
 
   <ItemGroup Label="Testing">
     <PackageVersion Include="xunit.v3" Version="4.0.4" />
+    <!-- Keep in step with the Microsoft.Testing.Platform version that xunit.v3 depends on. -->
+    <PackageVersion Include="Microsoft.Testing.Extensions.TrxReport" Version="2.5.3" />
   </ItemGroup>
 </Project>

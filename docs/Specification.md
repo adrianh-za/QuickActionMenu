@@ -16,7 +16,7 @@ The menu should appear instantly, stay out of the way when not needed, and suppo
 - **Proposed:** Suggested behaviour, defaults or technical implementation; subject to revision.
 - **Future:** Enhancements not required for the first stable release.
 - Requirement IDs are stable references for implementation, tests and subsequent revisions.
-- No repository has been initialised or code built as part of this specification.
+- This specification is the baseline for the implemented solution skeleton (projects, tests and CI); later revisions track implementation.
 
 ## 2. Project identity and technology
 
