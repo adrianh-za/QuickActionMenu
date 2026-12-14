@@ -63,7 +63,7 @@ public sealed class ActionMatcherTests
     [Fact]
     public void Match_Action_MatchesOriginalName()
     {
-        var action = Action("JetBrains Rider", Guid.NewGuid(), displayName: "01 - IDE");
+        var action = Action("JetBrains Rider", displayName: "01 - IDE");
 
         var result = ActionMatcher.Match(action, "jetbrains");
 
@@ -73,7 +73,7 @@ public sealed class ActionMatcherTests
     [Fact]
     public void Match_Action_ReturnsBetterOfOriginalAndDisplayName()
     {
-        var action = Action("Windows Terminal", Guid.NewGuid(), displayName: "Term");
+        var action = Action("Windows Terminal", displayName: "Term");
 
         var result = ActionMatcher.Match(action, "term");
 

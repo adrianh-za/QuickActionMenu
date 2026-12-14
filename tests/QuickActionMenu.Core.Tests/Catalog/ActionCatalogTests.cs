@@ -1,6 +1,5 @@
 using QuickActionMenu.Core.Actions;
 using QuickActionMenu.Core.Catalog;
-using QuickActionMenu.Core.Groups;
 using static QuickActionMenu.Core.Tests.TestData;
 
 namespace QuickActionMenu.Core.Tests.Catalog;
@@ -8,78 +7,27 @@ namespace QuickActionMenu.Core.Tests.Catalog;
 public sealed class ActionCatalogTests
 {
     [Fact]
-    public void Constructor_GroupsOutOfOrder_SortedByOrder()
+    public void Constructor_Actions_KeepsPersistedOrder()
     {
-        var second = Group("Second", 1);
-        var first = Group("First", 0);
+        var second = Action("Second", 0);
+        var first = Action("First", 1);
 
-        var catalog = new ActionCatalog([second, first], []);
+        var catalog = new ActionCatalog([second, first]);
 
-        Assert.Equal([first, second], catalog.Groups);
-        Assert.Equal(0, catalog.GetGroupIndex(first.Id));
-        Assert.Equal(-1, catalog.GetGroupIndex(Guid.NewGuid()));
+        Assert.Equal([second, first], catalog.Actions);
     }
 
     [Fact]
-    public void ResolveGroup_PreferredExists_ReturnsPreferred()
+    public void Empty_HasNoActions()
     {
-        var a = Group("A", 0);
-        var b = Group("B", 1);
-        var catalog = new ActionCatalog([a, b], []);
-
-        Assert.Equal(b, catalog.ResolveGroup(b.Id, a.Id));
-    }
-
-    [Fact]
-    public void ResolveGroup_PreferredMissing_FallsBackToDefault()
-    {
-        var a = Group("A", 0);
-        var b = Group("B", 1);
-        var catalog = new ActionCatalog([a, b], []);
-
-        Assert.Equal(b, catalog.ResolveGroup(Guid.NewGuid(), b.Id));
-    }
-
-    [Fact]
-    public void ResolveGroup_PreferredAndDefaultMissing_FallsBackToFirst()
-    {
-        var a = Group("A", 0);
-        var b = Group("B", 1);
-        var catalog = new ActionCatalog([b, a], []);
-
-        Assert.Equal(a, catalog.ResolveGroup(Guid.NewGuid(), Guid.NewGuid()));
-    }
-
-    [Fact]
-    public void ResolveGroup_NoGroups_ReturnsNull()
-    {
-        Assert.Null(ActionCatalog.Empty.ResolveGroup(null, null));
-    }
-
-    [Fact]
-    public void EnsureAtLeastOneGroup_NoGroups_CreatesGroup()
-    {
-        var id = Guid.NewGuid();
-
-        var catalog = ActionCatalog.Empty.EnsureAtLeastOneGroup(id, "General");
-
-        var group = Assert.Single(catalog.Groups);
-        Assert.Equal(new ActionGroup(id, "General", 0), group);
-    }
-
-    [Fact]
-    public void EnsureAtLeastOneGroup_HasGroups_ReturnsSameInstance()
-    {
-        var catalog = new ActionCatalog([Group("A", 0)], []);
-
-        Assert.Same(catalog, catalog.EnsureAtLeastOneGroup(Guid.NewGuid(), "General"));
+        Assert.Empty(ActionCatalog.Empty.Actions);
     }
 
     [Fact]
     public void EffectiveName_NoDisplayName_FallsBackToOriginal()
     {
-        Assert.Equal("Rider", Action("Rider", Guid.NewGuid(), displayName: "  ").EffectiveName);
-        Assert.Equal("IDE", Action("Rider", Guid.NewGuid(), displayName: "IDE").EffectiveName);
+        Assert.Equal("Rider", Action("Rider", displayName: "  ").EffectiveName);
+        Assert.Equal("IDE", Action("Rider", displayName: "IDE").EffectiveName);
     }
 
     [Fact]
@@ -88,5 +36,36 @@ public sealed class ActionCatalogTests
         Assert.True(IconSettings.Default.ShouldRefreshOnStartup);
         Assert.False((IconSettings.Default with { RefreshOnStartup = false }).ShouldRefreshOnStartup);
         Assert.False((IconSettings.Default with { Mode = IconMode.Custom }).ShouldRefreshOnStartup);
+    }
+
+    [Fact]
+    public void WithoutDuplicateCells_RepeatedCell_FirstKeepsItAndLaterOnesAreReleased()
+    {
+        var cell = new GridCell(0, 0);
+        var first = Action("First") with { Cell = cell };
+        var second = Action("Second", 1) with { Cell = cell };
+        var other = Action("Other", 2) with { Cell = new GridCell(0, 1) };
+
+        var catalog = new ActionCatalog([first, second, other]).WithoutDuplicateCells();
+
+        Assert.Equal([first, second with { Cell = null }, other], catalog.Actions);
+        Assert.Empty(CatalogValidator.Validate(catalog));
+    }
+
+    [Fact]
+    public void WithoutDuplicateCells_NoRepeats_ReturnsSameCatalog()
+    {
+        var catalog = new ActionCatalog([Action("A") with { Cell = new GridCell(0, 0) }, Action("B", 1)]);
+
+        Assert.Same(catalog, catalog.WithoutDuplicateCells());
+    }
+
+    [Fact]
+    public void WithoutDuplicateCells_NegativeCell_IsLeftForValidation()
+    {
+        var invalid = Action("A") with { Cell = new GridCell(-1, 0) };
+        var catalog = new ActionCatalog([invalid, Action("B", 1) with { Cell = new GridCell(-1, 0) }]).WithoutDuplicateCells();
+
+        Assert.All(catalog.Actions, static action => Assert.Equal(new GridCell(-1, 0), action.Cell));
     }
 }

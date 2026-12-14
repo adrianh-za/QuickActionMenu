@@ -8,6 +8,26 @@
             <ResourceDictionary.MergedDictionaries>
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
             </ResourceDictionary.MergedDictionaries>
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Default">
+                    <SolidColorBrush x:Key="LauncherBackgroundBrush" Color="#F5F7FA" />
+                    <SolidColorBrush x:Key="LauncherSearchBrush" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="LauncherAccentBrush" Color="#315CA8" />
+                    <SolidColorBrush x:Key="ShortcutTileBackground" Color="#FFFFFF" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Dark">
+                    <SolidColorBrush x:Key="LauncherBackgroundBrush" Color="#17191F" />
+                    <SolidColorBrush x:Key="LauncherSearchBrush" Color="#242830" />
+                    <SolidColorBrush x:Key="LauncherAccentBrush" Color="#91B5FF" />
+                    <SolidColorBrush x:Key="ShortcutTileBackground" Color="#20242C" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="HighContrast">
+                    <SolidColorBrush x:Key="LauncherBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}" />
+                    <SolidColorBrush x:Key="LauncherSearchBrush" Color="{ThemeResource SystemColorWindowColor}" />
+                    <SolidColorBrush x:Key="LauncherAccentBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="ShortcutTileBackground" Color="{ThemeResource SystemColorWindowColor}" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
         </ResourceDictionary>
     </Application.Resources>
 </Application>

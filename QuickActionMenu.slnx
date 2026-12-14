@@ -16,6 +16,21 @@
     <File Path="README.md" />
   </Folder>
   <Folder Name="/SolutionFolder/.github/" />
+  <Folder Name="/SolutionFolder/assets/app-icon/">
+    <File Path="assets/app-icon/QuickActionMenu.ico" />
+    <File Path="assets/app-icon/QuickActionMenu-16.png" />
+    <File Path="assets/app-icon/QuickActionMenu-20.png" />
+    <File Path="assets/app-icon/QuickActionMenu-24.png" />
+    <File Path="assets/app-icon/QuickActionMenu-32.png" />
+    <File Path="assets/app-icon/QuickActionMenu-40.png" />
+    <File Path="assets/app-icon/QuickActionMenu-48.png" />
+    <File Path="assets/app-icon/QuickActionMenu-64.png" />
+    <File Path="assets/app-icon/QuickActionMenu-96.png" />
+    <File Path="assets/app-icon/QuickActionMenu-128.png" />
+    <File Path="assets/app-icon/QuickActionMenu-256.png" />
+    <File Path="assets/app-icon/QuickActionMenu-512.png" />
+    <File Path="assets/app-icon/QuickActionMenu-1024.png" />
+  </Folder>
   <Folder Name="/SolutionFolder/.github/workflows/">
     <File Path=".github/workflows/build.yml" />
     <File Path=".github/workflows/release.yml" />
@@ -30,6 +45,7 @@
     <File Path="docs/decisions/0000-adr-template.md" />
     <File Path="docs/decisions/0001-use-winui3.md" />
     <File Path="docs/decisions/0002-repository-structure.md" />
+    <File Path="docs/decisions/0003-windows-key-triggers.md" />
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/QuickActionMenu.App/QuickActionMenu.App.csproj">

@@ -1,0 +1,163 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="QuickActionMenu.App.Views.ShortcutPropertiesWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Shortcut properties">
+    <Grid x:Name="Root" Padding="24,16,24,20" RowSpacing="12" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}">
+        <Grid.Resources>
+            <ResourceDictionary>
+                <ResourceDictionary.ThemeDictionaries>
+                    <ResourceDictionary x:Key="Default">
+                        <SolidColorBrush x:Key="IconPreviewBackground" Color="#F5F5F5" />
+                        <SolidColorBrush x:Key="IconPreviewForeground" Color="#505050" />
+                    </ResourceDictionary>
+                    <ResourceDictionary x:Key="HighContrast">
+                        <SolidColorBrush x:Key="IconPreviewBackground" Color="{ThemeResource SystemColorWindowColor}" />
+                        <SolidColorBrush x:Key="IconPreviewForeground" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    </ResourceDictionary>
+                </ResourceDictionary.ThemeDictionaries>
+            </ResourceDictionary>
+        </Grid.Resources>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Spacing="12">
+                <StackPanel Spacing="16">
+                    <Grid ColumnSpacing="14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border
+                            Width="72"
+                            Height="72"
+                            Padding="12"
+                            Background="{ThemeResource IconPreviewBackground}"
+                            BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
+                            BorderThickness="1"
+                            CornerRadius="14"
+                            AutomationProperties.AccessibilityView="Raw">
+                            <Grid>
+                                <SymbolIcon
+                                    x:Name="PlaceholderIcon"
+                                    Symbol="Link"
+                                    Foreground="{ThemeResource IconPreviewForeground}" />
+                                <Image x:Name="IconPreview" Stretch="Uniform" />
+                            </Grid>
+                        </Border>
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                            <TextBlock
+                                x:Name="OriginalName"
+                                Style="{StaticResource SubtitleTextBlockStyle}"
+                                MaxLines="2"
+                                TextTrimming="CharacterEllipsis"
+                                TextWrapping="Wrap"
+                                ToolTipService.ToolTip="{Binding Text, ElementName=OriginalName}" />
+                            <TextBlock
+                                Text="Icon preview"
+                                Style="{StaticResource CaptionTextBlockStyle}"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </StackPanel>
+                    </Grid>
+
+                    <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+                    <StackPanel Spacing="4">
+                        <RadioButton x:Name="DefaultIcon" Content="Use default icon" GroupName="ShortcutIcon" Checked="OnIconModeChanged" />
+                        <CheckBox x:Name="RefreshIcon" Content="Refresh when QAM starts" Margin="32,0,0,0" />
+                        <RadioButton x:Name="CustomIcon" Content="Use custom icon" GroupName="ShortcutIcon" Checked="OnIconModeChanged" />
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox
+                                x:Name="IconPath"
+                                AutomationProperties.Name="Custom icon source"
+                                PlaceholderText="Select icon source…"
+                                LostFocus="OnPreviewFieldChanged" />
+                            <Button
+                                x:Name="IconBrowse"
+                                Grid.Column="1"
+                                VerticalAlignment="Stretch"
+                                AutomationProperties.Name="Browse for icon source"
+                                ToolTipService.ToolTip="Browse for icon source"
+                                Click="OnBrowseIcon">
+                                <FontIcon Glyph="&#xE8B7;" />
+                            </Button>
+                        </Grid>
+                        <TextBlock
+                            Text="ICO, PNG, JPG, BMP or SVG"
+                            Style="{StaticResource CaptionTextBlockStyle}"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            TextWrapping="Wrap" />
+                    </StackPanel>
+                </StackPanel>
+                <Expander x:Name="ShortcutDetails" Header="Shortcut details" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                    <StackPanel Spacing="12">
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="DisplayName" Header="Display name" PlaceholderText="Use original name" />
+                            <Button
+                                Grid.Column="1"
+                                Content="Restore"
+                                VerticalAlignment="Bottom"
+                                AutomationProperties.Name="Restore original name"
+                                ToolTipService.ToolTip="Restore original name"
+                                Click="OnRestoreName" />
+                        </Grid>
+                        <CheckBox x:Name="EnabledBox" Content="Enabled" AutomationProperties.Name="Shortcut enabled" />
+                    </StackPanel>
+                </Expander>
+
+                <Expander x:Name="LaunchOptionsPanel" Header="Launch options" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                    <StackPanel Spacing="12">
+                        <ComboBox x:Name="TypeChoice" Header="Target type" HorizontalAlignment="Stretch" SelectionChanged="OnTypeChanged" />
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox
+                                x:Name="TargetBox"
+                                Header="Target"
+                                PlaceholderText="Path, folder or web address"
+                                LostFocus="OnPreviewFieldChanged" />
+                            <Button
+                                x:Name="TargetBrowse"
+                                Grid.Column="1"
+                                Content="Browse"
+                                VerticalAlignment="Bottom"
+                                AutomationProperties.Name="Browse for shortcut target"
+                                Click="OnBrowseTarget" />
+                        </Grid>
+                        <TextBox
+                            x:Name="ArgumentsBox"
+                            Header="Arguments (one per line)"
+                            AcceptsReturn="True"
+                            TextWrapping="Wrap"
+                            MaxHeight="100" />
+                        <TextBox x:Name="WorkingDirectory" Header="Working directory" />
+                        <ComboBox x:Name="WindowState" Header="Window state" HorizontalAlignment="Stretch">
+                            <ComboBoxItem Content="Normal" />
+                            <ComboBoxItem Content="Minimized" />
+                            <ComboBoxItem Content="Maximized" />
+                        </ComboBox>
+                    </StackPanel>
+                </Expander>
+            </StackPanel>
+        </ScrollViewer>
+        <InfoBar x:Name="ErrorMessage" Grid.Row="1" Severity="Error" IsClosable="False" />
+        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+            <Button x:Name="SaveButton" MinWidth="96" Style="{StaticResource AccentButtonStyle}" Click="OnSave" />
+            <Button x:Name="CancelButton" MinWidth="96" Content="Cancel" Click="OnCancel" />
+        </StackPanel>
+    </Grid>
+</Window>
