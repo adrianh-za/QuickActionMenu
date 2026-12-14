@@ -22,6 +22,14 @@ dotnet run --project src/QuickActionMenu.App
 
 Build and tests must be green before finishing a change.
 
+On Linux or macOS (for example a cloud agent), add `-p:EnableWindowsTargeting=true`. Core, Infrastructure and Windows
+and their tests then build and run, but `QuickActionMenu.App` and its tests need Windows because the WinUI XAML compiler is a
+Windows executable. CI on `windows-latest` is the check for those.
+
+```bash
+dotnet test --project tests/QuickActionMenu.Core.Tests/QuickActionMenu.Core.Tests.csproj -p:EnableWindowsTargeting=true
+```
+
 ## Build conventions
 
 - Shared settings live in `Directory.Build.props`; test-only settings in `tests/Directory.Build.props`.
@@ -30,7 +38,7 @@ Build and tests must be green before finishing a change.
 - C# 14, nullable enabled, implicit usings, `TreatWarningsAsErrors`, `AnalysisLevel=latest-recommended`, code style enforced in build.
   Fix warnings rather than suppressing them; any suppression needs a justification comment.
 - Windows TFM and minimum version come from `$(QamWindowsTargetFramework)` / `$(QamWindowsMinVersion)`.
-- SourceLink is disabled because the repository uses SHA-256 git object hashes.
+- The repository uses SHA-1 git object hashes. Do not switch it to SHA-256: `actions/checkout@v4` and SourceLink do not support SHA-256 repositories.
 - Follow `.editorconfig` (4-space C#/XAML, 2-space XML/JSON/YAML, LF line endings).
 - Do not add packages without need; verify version and licence first.
 

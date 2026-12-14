@@ -10,8 +10,6 @@
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <IsPackable>false</IsPackable>
-    <!-- The repository uses SHA-256 git object hashes, which the SDK's SourceLink does not yet accept. -->
-    <EnableSourceLink>false</EnableSourceLink>
   </PropertyGroup>
 
   <!-- Shared Windows baseline: Windows 11 x64 initially (spec §2). -->
