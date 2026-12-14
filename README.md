@@ -27,7 +27,7 @@ dotnet run --project src/QuickActionMenu.App
 ## Releasing
 
 Push a version tag (e.g. `git tag v0.1.0 && git push origin v0.1.0`). The Release workflow tests, publishes a
-self-contained win-x64 build and attaches the zip and SHA-256 checksum to a GitHub release.
+self-contained win-x64 build and attaches the zip and its checksum file to a GitHub release.
 
 ## Documentation
 

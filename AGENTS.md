@@ -38,7 +38,6 @@ dotnet test --project tests/QuickActionMenu.Core.Tests/QuickActionMenu.Core.Test
 - C# 14, nullable enabled, implicit usings, `TreatWarningsAsErrors`, `AnalysisLevel=latest-recommended`, code style enforced in build.
   Fix warnings rather than suppressing them; any suppression needs a justification comment.
 - Windows TFM and minimum version come from `$(QamWindowsTargetFramework)` / `$(QamWindowsMinVersion)`.
-- The repository uses SHA-1 git object hashes. Do not switch it to SHA-256: the SDK's SourceLink does not support SHA-256 repositories.
 - Follow `.editorconfig` (4-space C#/XAML, 2-space XML/JSON/YAML, LF line endings).
 - Do not add packages without need; verify version and licence first.
 
@@ -59,7 +58,7 @@ dotnet test --project tests/QuickActionMenu.Core.Tests/QuickActionMenu.Core.Test
 ## CI and releases
 
 - GitHub Actions workflows in `.github/workflows/`: `build.yml`, `test.yml` (push/PR to `main`) and `release.yml` (`v*.*.*` tags).
-- Releases publish a self-contained win-x64 zip with a SHA-256 checksum.
+- Releases publish a self-contained win-x64 zip with a checksum file.
 
 ## Git
 
