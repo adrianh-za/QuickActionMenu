@@ -11,6 +11,8 @@ websites and scripts from any global keyboard or mouse shortcut.
 
 Built with .NET 10 and WinUI 3.
 
+<img width="743" height="456" alt="image" src="https://github.com/user-attachments/assets/b87e1a96-0a9b-4f25-a6e9-8471fe8c9420" />
+
 ## Prerequisites
 
 - Windows 11 (x64)
