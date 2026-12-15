@@ -21,7 +21,7 @@ public static partial class ConfigurationDocuments
             var highestOrder = actions.Select(candidate => candidate.ManualOrder).DefaultIfEmpty(-1).Max();
             if (highestOrder == int.MaxValue)
             {
-                throw new InvalidDataException("No manual order values are available for a new shortcut.");
+                throw new InvalidDataException("No manual order values are available for a new action.");
             }
 
             action = action with { ManualOrder = highestOrder + 1, Cell = null };
@@ -45,7 +45,7 @@ public static partial class ConfigurationDocuments
         var byId = updated.ToDictionary(static action => action.Id);
         if (byId.Count != updated.Count || byId.Keys.Any(id => configuration.Catalog.Actions.All(action => action.Id != id)))
         {
-            throw new InvalidDataException("Only existing shortcuts can be updated.");
+            throw new InvalidDataException("Only existing actions can be updated.");
         }
 
         var catalog = new ActionCatalog(configuration.Catalog.Actions.Select(action => byId.GetValueOrDefault(action.Id, action)));
@@ -53,26 +53,56 @@ public static partial class ConfigurationDocuments
         return (catalog, revision);
     }
 
+    /// <summary>Deletes one action and returns the updated catalog and its revision.</summary>
+    public static async Task<(ActionCatalog Catalog, string Revision)> DeleteActionAsync(
+        string directory, PopupConfiguration configuration, Guid actionId, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        var actions = configuration.Catalog.Actions;
+        var index = actions.Select(static action => action.Id).ToList().IndexOf(actionId);
+        if (index < 0)
+        {
+            throw new InvalidDataException("The action no longer exists.");
+        }
+
+        var catalog = new ActionCatalog(actions.RemoveAt(index));
+        var revision = await WriteActionsAsync(directory, configuration, catalog, [], cancellationToken, removedIndex: index)
+            .ConfigureAwait(false);
+        return (catalog, revision);
+    }
+
     private static async Task<string> WriteActionsAsync(string directory, PopupConfiguration configuration, ActionCatalog catalog,
-        IEnumerable<ActionDefinition> written, CancellationToken cancellationToken)
+        IEnumerable<ActionDefinition> written, CancellationToken cancellationToken, int removedIndex = -1)
     {
         var issues = CatalogValidator.Validate(catalog);
         if (!issues.IsEmpty)
         {
-            throw new InvalidDataException($"The shortcut could not be saved ({issues[0].Kind}).");
+            throw new InvalidDataException($"The action could not be saved ({issues[0].Kind}).");
         }
 
         var path = Path.Combine(directory, ActionsFile);
         await using var saveLock = new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite,
             FileShare.None, bufferSize: 1, FileOptions.DeleteOnClose);
-        var original = await ReadAtRevisionAsync(path, configuration.ActionsRevision, "Shortcuts", cancellationToken).ConfigureAwait(false);
-        var root = JsonNode.Parse(JsonContent(original), new JsonNodeOptions { PropertyNameCaseInsensitive = true })!.AsObject();
+        var original = await ReadAtRevisionAsync(path, configuration.ActionsRevision, ActionsFile, cancellationToken).ConfigureAwait(false);
+        var bytes = EditDocument(original, ActionsFile, root => ApplyActions(root, configuration, written, removedIndex));
+        return await ReplaceAtRevisionAsync(path, bytes, configuration.ActionsRevision, ActionsFile, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    private static void ApplyActions(JsonObject root, PopupConfiguration configuration, IEnumerable<ActionDefinition> written, int removedIndex)
+    {
         var entries = root["actions"]!.AsArray();
-        // Groups were retired; drop what earlier builds wrote.
+        // Groups and the per-action enabled flag were retired; drop what earlier builds wrote.
         root.Remove("groups");
         foreach (var stored in entries)
         {
             (stored as JsonObject)?.Remove("groupId");
+            (stored as JsonObject)?.Remove("enabled");
+        }
+
+        if (removedIndex >= 0)
+        {
+            entries.RemoveAt(removedIndex);
         }
 
         var previousActions = configuration.Catalog.Actions;
@@ -92,10 +122,6 @@ public static partial class ConfigurationDocuments
                 ApplyChangedFields(entries[index]!.AsObject(), previous, entry);
             }
         }
-
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(root, JsonOptions);
-        return await ReplaceAtRevisionAsync(path, bytes, configuration.ActionsRevision, "Shortcuts", cancellationToken)
-            .ConfigureAwait(false);
     }
 
     private static void ApplyChangedFields(JsonObject stored, JsonObject previous, JsonObject updated)

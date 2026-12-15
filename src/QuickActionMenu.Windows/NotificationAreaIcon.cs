@@ -2,7 +2,8 @@ using System.Runtime.InteropServices;
 
 namespace QuickActionMenu.Windows;
 
-public sealed record TrayMenuItem(string Text, Action Invoke, bool IsEnabled = true);
+/// <summary>A notification-area menu command; <see cref="IsDefault"/> is shown in bold as the double-click action.</summary>
+public sealed record TrayMenuItem(string Text, Action Invoke, bool IsEnabled = true, bool IsDefault = false);
 
 /// <summary>Owns the notification icon and its hidden top-level message window on the UI thread.</summary>
 public sealed class NotificationAreaIcon : IDisposable
@@ -59,7 +60,8 @@ public sealed class NotificationAreaIcon : IDisposable
 
     private bool RegisterIcon() => ShellNotifyIcon(AddIcon, ref _icon) && ShellNotifyIcon(SetIconVersion, ref _icon);
 
-    public void ShowMenu(IReadOnlyList<TrayMenuItem?> items, int x, int y)
+    /// <summary>Shows the context menu at a screen point, drawn in the light or dark menu theme to match the app.</summary>
+    public void ShowMenu(IReadOnlyList<TrayMenuItem?> items, int x, int y, bool dark)
     {
         if (_window == 0 || _showingMenu)
         {
@@ -86,7 +88,14 @@ public sealed class NotificationAreaIcon : IDisposable
                 {
                     return;
                 }
+
+                if (item is { IsDefault: true })
+                {
+                    _ = SetMenuDefaultItem(menu, (uint)i, 1);
+                }
             }
+
+            MenuTheme.Apply(dark);
 
             // The foreground owner and the follow-up WM_NULL allow the menu to dismiss on outside clicks.
             _ = SetForegroundWindow(_window);
@@ -223,6 +232,10 @@ public sealed class NotificationAreaIcon : IDisposable
     [DllImport("user32.dll", ExactSpelling = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool DestroyMenu(nint menu);
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetMenuDefaultItem(nint menu, uint item, uint byPosition);
 
     [DllImport("user32.dll", ExactSpelling = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

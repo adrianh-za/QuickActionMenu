@@ -30,8 +30,6 @@ public sealed record ActionDefinition
 
     public string? WorkingDirectory { get; init; }
 
-    public bool Enabled { get; init; } = true;
-
     public LaunchOptions LaunchOptions { get; init; } = LaunchOptions.Default;
 
     public IconSettings Icon { get; init; } = IconSettings.Default;

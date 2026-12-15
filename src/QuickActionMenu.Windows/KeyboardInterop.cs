@@ -61,14 +61,18 @@ internal static class KeyboardInterop
     }
 
     /// <summary>Presses and releases the mask key so that releasing Win does not open the Start menu.</summary>
-    public static void MaskWindowsKey() => Send([Key(MenuMaskKey, up: false), Key(MenuMaskKey, up: true)]);
+    public static bool MaskWindowsKey() => Send([Key(MenuMaskKey, up: false), Key(MenuMaskKey, up: true)]);
 
-    /// <summary>Masks, then releases the given Win key: replaces a swallowed Win release without opening Start.</summary>
-    public static void ReleaseWindowsKeyMasked(int windowsKey) =>
+    /// <summary>
+    /// Masks, then releases the given Win key: replaces a swallowed Win release without opening Start. Returns whether every
+    /// event was injected. Windows can refuse injection, for example while an elevated window is in front (UIPI); the
+    /// caller must then let the real release through, or Win would stay down.
+    /// </summary>
+    public static bool ReleaseWindowsKeyMasked(int windowsKey) =>
         Send([Key(MenuMaskKey, up: false), Key(MenuMaskKey, up: true), Key((ushort)windowsKey, up: true, extended: true)]);
 
     /// <summary>Taps the left Win key, which opens the Start menu.</summary>
-    public static void TapWindowsKey() =>
+    public static bool TapWindowsKey() =>
         Send([Key(VirtualKeys.LeftWindows, up: false, extended: true), Key(VirtualKeys.LeftWindows, up: true, extended: true)]);
 
     private static Input Key(ushort key, bool up, bool extended = false) => new()
@@ -84,7 +88,8 @@ internal static class KeyboardInterop
         },
     };
 
-    private static void Send(Input[] inputs) => _ = SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<Input>());
+    /// <summary>Injects the events and returns whether all of them were inserted into the input stream.</summary>
+    private static bool Send(Input[] inputs) => SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<Input>()) == inputs.Length;
 
     [StructLayout(LayoutKind.Sequential)]
     private struct KeyboardHookData

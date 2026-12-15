@@ -46,6 +46,7 @@
     <File Path="docs/decisions/0001-use-winui3.md" />
     <File Path="docs/decisions/0002-repository-structure.md" />
     <File Path="docs/decisions/0003-windows-key-triggers.md" />
+    <File Path="docs/decisions/0004-themed-tray-menu.md" />
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/QuickActionMenu.App/QuickActionMenu.App.csproj">

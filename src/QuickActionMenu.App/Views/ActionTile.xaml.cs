@@ -1,21 +1,23 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
-using Microsoft.UI.Xaml.Media;
 using QuickActionMenu.Core.Actions;
 
 namespace QuickActionMenu.App.Views;
 
-public sealed partial class ShortcutTile : ToggleButton
+public sealed partial class ActionTile : ToggleButton
 {
+    private const double MissingIconOpacity = 0.45;
+
     private int _version;
 
-    public ShortcutTile()
+    public ActionTile()
     {
         InitializeComponent();
     }
 
-    internal async Task ShowActionAsync(ActionDefinition action, int iconSize, double width, double height, Task<ImageSource?> icon)
+    internal async Task ShowActionAsync(ActionDefinition action, int iconSize, double width, double height, Task<TileIcon> icon)
     {
         ResetIcon();
         var version = _version;
@@ -31,11 +33,25 @@ public sealed partial class ShortcutTile : ToggleButton
             _ => Symbol.Link,
         };
 
-        var image = await icon;
-        if (_version == version && image is not null)
+        var result = await icon;
+        if (_version != version)
         {
-            TileIcon.Source = image;
+            return;
+        }
+
+        if (result.Image is not null)
+        {
+            TileIcon.Source = result.Image;
             FallbackIcon.Visibility = Visibility.Collapsed;
+        }
+
+        if (result.IsTargetMissing)
+        {
+            var description = $"{action.EffectiveName} (target not found)";
+            IconContent.Opacity = MissingIconOpacity;
+            MissingBadge.Visibility = Visibility.Visible;
+            ToolTipService.SetToolTip(this, description);
+            AutomationProperties.SetName(this, description);
         }
     }
 
@@ -44,5 +60,7 @@ public sealed partial class ShortcutTile : ToggleButton
         _version++;
         FallbackIcon.Visibility = Visibility.Visible;
         TileIcon.Source = null;
+        IconContent.Opacity = 1;
+        MissingBadge.Visibility = Visibility.Collapsed;
     }
 }

@@ -5,6 +5,8 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using QuickActionMenu.Core.Placement;
+using QuickActionMenu.Core.Sorting;
 using QuickActionMenu.Infrastructure;
 using QuickActionMenu.Windows;
 using Windows.Foundation;
@@ -28,7 +30,6 @@ public sealed partial class PopupWindow
     // Kept as a field: the colour-change event stops firing once the UISettings instance is collected.
     private readonly UISettings _systemColours = new();
     private ThemePreference _theme = ThemePreference.Auto;
-    private bool _savingTheme;
     private string? _settingsError;
     private NotificationAreaIcon? _tray;
     private ((int X, int Y) Pointer, PointInt32 Window)? _dragStart;
@@ -49,13 +50,7 @@ public sealed partial class PopupWindow
 
     private void ConfigureWindow()
     {
-        var icon = NativeWindow.LoadApplicationIcon(small: false);
-        if (icon != 0)
-        {
-            Closed += (_, _) => NativeWindow.ReleaseApplicationIcon(icon);
-            AppWindow.SetIcon(Microsoft.UI.Win32Interop.GetIconIdFromIcon(icon));
-        }
-
+        OwnedWindow.UseApplicationIcon(this);
         if (AppWindow.Presenter is OverlappedPresenter presenter)
         {
             presenter.SetBorderAndTitleBar(false, false);
@@ -71,7 +66,6 @@ public sealed partial class PopupWindow
         _systemColours.ColorValuesChanged += OnSystemColoursChanged;
         Closed += (_, _) => _systemColours.ColorValuesChanged -= OnSystemColoursChanged;
 
-        Root.Loaded += OnWindowLoaded;
         Root.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(OnDragPressed), handledEventsToo: true);
         Root.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler(OnDragMoved), handledEventsToo: true);
         Root.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler(OnDragEnded), handledEventsToo: true);
@@ -79,24 +73,40 @@ public sealed partial class PopupWindow
         Root.AddHandler(UIElement.PointerCaptureLostEvent, new PointerEventHandler(OnDragCaptureLost), handledEventsToo: true);
         AppWindow.Closing += (_, args) =>
         {
+            RememberPlacement();
             if (!_exiting && KeepsRunningWhenHidden)
             {
                 args.Cancel = true;
                 AppWindow.Hide();
             }
         };
-    }
 
-    private void OnWindowLoaded(object sender, RoutedEventArgs args)
-    {
-        Root.Loaded -= OnWindowLoaded;
-        CenterWindow(sizeOnOpen: true);
+        // Created up front so a background start at sign-in is reachable from the notification area.
         EnsureTrayIcon();
-        BringToFront();
     }
 
     /// <summary>Hiding instead of closing keeps the tray icon and global trigger alive.</summary>
-    private bool KeepsRunningWhenHidden => _tray is not null || _trigger is not null;
+    internal bool KeepsRunningWhenHidden => _tray is not null || _trigger is not null;
+
+    /// <summary>
+    /// Applies the always-on-top setting. Set while the window is hidden, the presenter records the value without making
+    /// the window topmost, and setting the same value again does nothing; a direct <c>SetWindowPos</c> is also undone.
+    /// So once the window is visible the value is switched off and on again, which the presenter does apply. Called each
+    /// time the launcher is shown.
+    /// </summary>
+    private void ApplyAlwaysOnTop()
+    {
+        var topmost = _configuration?.AlwaysOnTop ?? PopupConfiguration.Default.AlwaysOnTop;
+        if (AppWindow.Presenter is OverlappedPresenter presenter)
+        {
+            if (AppWindow.IsVisible)
+            {
+                presenter.IsAlwaysOnTop = !topmost;
+            }
+
+            presenter.IsAlwaysOnTop = topmost;
+        }
+    }
 
     private void BringToFront()
     {
@@ -104,13 +114,29 @@ public sealed partial class PopupWindow
         NativeWindow.BringToFront(WindowNative.GetWindowHandle(this));
     }
 
-    private void CenterWindow(bool sizeOnOpen)
+    /// <summary>Moves the launcher to where it should open: main or last display, centred or at its last position.</summary>
+    private void PlaceWindow()
     {
-        var scale = Root.XamlRoot.RasterizationScale;
-        var size = AppWindow.Size;
-        AppWindow.MoveAndResize(OwnedWindow.CenterOn(AppWindow,
-            sizeOnOpen ? (int)Math.Round(InitialWidthDip * scale) : size.Width,
-            sizeOnOpen ? (int)Math.Round(InitialHeightDip * scale) : size.Height));
+        var bounds = WindowPlacement.Calculate(DisplayMonitors.GetAll(), _savedPlacement, _configuration?.Placement ?? PlacementOptions.Default,
+            InitialWidthDip, InitialHeightDip, MinimumWidthDip, MinimumHeightDip);
+        AppWindow.MoveAndResize(new RectInt32(bounds.X, bounds.Y, bounds.Width, bounds.Height));
+    }
+
+    /// <summary>Records where the visible launcher is, in memory and in the machine-local window-state.json.</summary>
+    private void RememberPlacement()
+    {
+        if (!AppWindow.IsVisible)
+        {
+            return;
+        }
+
+        var window = new ScreenRect(AppWindow.Position.X, AppWindow.Position.Y, AppWindow.Size.Width, AppWindow.Size.Height);
+        if (WindowPlacement.Capture(DisplayMonitors.GetAll(), window) is { } placement && placement != _savedPlacement)
+        {
+            _savedPlacement = placement;
+            var directory = _localDirectory;
+            _ = Task.Run(() => WindowStateStore.SaveAsync(directory, placement, CancellationToken.None));
+        }
     }
 
     private ResizeEdges EdgesAt(Point point)
@@ -148,7 +174,7 @@ public sealed partial class PopupWindow
 
     private void ResizeWindow((ResizeEdges Edges, (int X, int Y) Pointer, RectInt32 Window) start, (int X, int Y) position)
     {
-        var scale = Root.XamlRoot.RasterizationScale;
+        var scale = NativeWindow.GetScale(WindowNative.GetWindowHandle(this));
         var minimumWidth = (int)Math.Round(MinimumWidthDip * scale);
         var minimumHeight = (int)Math.Round(MinimumHeightDip * scale);
         var dx = position.X - start.Pointer.X;
@@ -209,8 +235,9 @@ public sealed partial class PopupWindow
         _dragStart = (position, AppWindow.Position);
         if (_pressedButton is null)
         {
-            // Clicking the background keeps keyboard navigation working.
-            FocusFilterOrGrid();
+            // Clicking the background keeps keyboard navigation and typing into the filter working. Focus after the press
+            // is processed: the framework then moves focus to the clicked scroll viewer, which would take it back.
+            DispatcherQueue.TryEnqueue(FocusFilterOrGrid);
             Root.CapturePointer(args.Pointer);
         }
     }
@@ -259,9 +286,9 @@ public sealed partial class PopupWindow
                 return;
             }
 
-            if (_pressedButton is ShortcutTile tile && CanReorder)
+            if (_pressedButton is ActionTile tile && CanReorder)
             {
-                // Dragging a tile rearranges shortcuts instead of moving the window.
+                // Dragging a tile rearranges actions instead of moving the window.
                 tile.ReleasePointerCapture(args.Pointer);
                 var point = args.GetCurrentPoint(tile);
                 ResetDrag();
@@ -300,6 +327,15 @@ public sealed partial class PopupWindow
 
     private const string SettingsMenuText = "Settings";
 
+    // Segoe Fluent Icons glyphs for the gear menu.
+    private static readonly Dictionary<string, string> MenuGlyphs = new(StringComparer.Ordinal)
+    {
+        ["Add action"] = "\uE710",
+        [SettingsMenuText] = "\uE713",
+        ["About"] = "\uE946",
+        ["Exit"] = "\uE7E8",
+    };
+
     private IReadOnlyList<TrayMenuItem?> CreateMenuItems(bool fromTray = false)
     {
         Action Command(Action action) => fromTray ? () =>
@@ -310,9 +346,11 @@ public sealed partial class PopupWindow
 
         return
         [
-            new("Add shortcut", Command(AddShortcut), _configuration is not null && !_editing),
+            new("Add action", Command(AddAction), _configuration is not null && !_editing),
             null,
-            new(SettingsMenuText, Command(OpenSettings), _configuration is not null && !_editing),
+            new(SettingsMenuText, Command(OpenSettings), !_editing),
+            new("About", Command(OpenAbout), !_editing),
+            null,
             new("Exit", Exit),
         ];
     }
@@ -330,6 +368,11 @@ public sealed partial class PopupWindow
             }
 
             var entry = new MenuFlyoutItem { Text = item.Text, IsEnabled = item.IsEnabled };
+            if (MenuGlyphs.TryGetValue(item.Text, out var glyph))
+            {
+                entry.Icon = new FontIcon { Glyph = glyph };
+            }
+
             if (item.Text == SettingsMenuText)
             {
                 // Handled by the launcher's key handling; shown here so the shortcut can be discovered.
@@ -341,6 +384,29 @@ public sealed partial class PopupWindow
         }
     }
 
+    /// <summary>The grid's right-click menu: add an action and choose the sort order.</summary>
+    private void OnGridMenuOpening(object sender, object args)
+    {
+        var menu = (MenuFlyout)sender;
+        menu.Items.Clear();
+        var canEdit = _configuration is not null && !_editing;
+        var add = new MenuFlyoutItem { Text = "Add action", Icon = new FontIcon { Glyph = "\uE710" }, IsEnabled = canEdit };
+        add.Click += (_, _) => AddAction();
+        menu.Items.Add(add);
+        menu.Items.Add(new MenuFlyoutSeparator());
+
+        var sortBy = new MenuFlyoutSubItem { Text = "Sort by", Icon = new FontIcon { Glyph = "\uE8CB" }, IsEnabled = canEdit };
+        var current = _configuration?.Options.Sort.Mode;
+        foreach (var (mode, text) in new[] { (SortMode.Manual, "Manual"), (SortMode.Ascending, "Name ascending"), (SortMode.Descending, "Name descending") })
+        {
+            var choice = new RadioMenuFlyoutItem { Text = text, GroupName = "SortBy", IsChecked = mode == current };
+            choice.Click += (_, _) => ChangeSort(mode);
+            sortBy.Items.Add(choice);
+        }
+
+        menu.Items.Add(sortBy);
+    }
+
     private void EnsureTrayIcon()
     {
         if (_tray is not null || NotificationAreaIcon.TryCreate(Title) is not { } tray)
@@ -349,7 +415,7 @@ public sealed partial class PopupWindow
         }
 
         _tray = tray;
-        tray.OpenRequested += () => DispatcherQueue.TryEnqueue(ShowLauncher);
+        tray.OpenRequested += () => DispatcherQueue.TryEnqueue(OpenFromTray);
         tray.MenuRequested += (x, y) => DispatcherQueue.TryEnqueue(() => ShowTrayMenu(tray, x, y));
         tray.IconUnavailable += () => DispatcherQueue.TryEnqueue(() =>
         {
@@ -369,11 +435,19 @@ public sealed partial class PopupWindow
     {
         if (ReferenceEquals(_tray, tray))
         {
-            tray.ShowMenu([new("Open Quick Action Menu", ShowLauncher), null, .. CreateMenuItems(fromTray: true)], x, y);
+            tray.ShowMenu([new("Open Quick Action Menu", OpenFromTray, IsDefault: true), null, .. CreateMenuItems(fromTray: true)], x, y,
+                dark: Root.ActualTheme == ElementTheme.Dark);
         }
     }
 
-    private void ShowLauncher()
+    private void OpenFromTray()
+    {
+        RenewHookTrigger();
+        ShowLauncher();
+    }
+
+    /// <summary>Shows the launcher where the placement settings say, and brings it to the front.</summary>
+    internal void ShowLauncher()
     {
         if (_closed)
         {
@@ -383,14 +457,23 @@ public sealed partial class PopupWindow
         var wasHidden = !AppWindow.IsVisible;
         if (wasHidden)
         {
-            CenterWindow(sizeOnOpen: false);
+            PlaceWindow();
             AppWindow.Show();
         }
 
         BringToFront();
+        if (wasHidden)
+        {
+            // Placed again once shown: the first show can move or rescale the window, for example when it opens on a
+            // display with a different scale from the one it was created on.
+            PlaceWindow();
+            ApplyAlwaysOnTop();
+        }
+
         if (wasHidden && !_editing)
         {
             FocusFilterOrGrid();
+            _ = ReloadIfChangedOnDiskAsync();
         }
     }
 
@@ -400,6 +483,7 @@ public sealed partial class PopupWindow
         if (_tray is not null)
         {
             UpdateStatus();
+            RememberPlacement();
             AppWindow.Hide();
         }
         else
@@ -409,15 +493,24 @@ public sealed partial class PopupWindow
         }
     }
 
-    private async void OnThemeClick(object sender, RoutedEventArgs args)
+    private void OnThemeClick(object sender, RoutedEventArgs args)
     {
+        if (_editing)
+        {
+            return;
+        }
+
         ApplyTheme(_theme switch
         {
             ThemePreference.Auto => ThemePreference.Light,
             ThemePreference.Light => ThemePreference.Dark,
             _ => ThemePreference.Auto,
         });
-        await SaveThemeAsync();
+        if (_configuration is { } configuration)
+        {
+            _configuration = configuration with { Theme = _theme };
+            QueueSettingsSave();
+        }
     }
 
     /// <summary>Applies a theme choice; Auto resolves to the current Windows app colour mode.</summary>
@@ -449,51 +542,6 @@ public sealed partial class PopupWindow
         }
     });
 
-    /// <summary>Saves the theme to settings.json; quick repeated clicks save once the running save finishes.</summary>
-    private async Task SaveThemeAsync()
-    {
-        if (_savingTheme)
-        {
-            return;
-        }
-
-        _savingTheme = true;
-        try
-        {
-            while (!_closed && _configuration is { } configuration && configuration.Theme != _theme)
-            {
-                var theme = _theme;
-                var draft = configuration with { Theme = theme };
-                string revision;
-                try
-                {
-                    revision = await Task.Run(() => ConfigurationDocuments.SaveSettingsAsync(_configurationDirectory, draft, CancellationToken.None));
-                }
-                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException
-                    or InvalidDataException)
-                {
-                    _settingsError = exception is InvalidDataException
-                        ? exception.Message
-                        : "The theme could not be saved to settings.json.";
-                    UpdateStatus();
-                    return;
-                }
-
-                if (_settingsError is not null)
-                {
-                    _settingsError = null;
-                    UpdateStatus();
-                }
-
-                _configuration = _configuration! with { Theme = theme, SettingsRevision = revision };
-            }
-        }
-        finally
-        {
-            _savingTheme = false;
-        }
-    }
-
     /// <summary>Shows the current theme choice and what clicking switches to.</summary>
     private void ShowTheme()
     {
@@ -512,6 +560,7 @@ public sealed partial class PopupWindow
     {
         if (KeepsRunningWhenHidden)
         {
+            RememberPlacement();
             AppWindow.Hide();
         }
         else
@@ -522,8 +571,26 @@ public sealed partial class PopupWindow
 
     private void Exit()
     {
+        if (_closed)
+        {
+            return;
+        }
+
         _exiting = true;
-        _modal?.Close();
+        if (_modal is { } modal)
+        {
+            // A dialog that is saving refuses to close until its save finishes; exit once it has closed.
+            modal.Closed += (_, _) => DispatcherQueue.TryEnqueue(() =>
+            {
+                if (!_closed)
+                {
+                    Close();
+                }
+            });
+            modal.Close();
+            return;
+        }
+
         Close();
     }
 }

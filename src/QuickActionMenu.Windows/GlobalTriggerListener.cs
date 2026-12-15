@@ -33,14 +33,14 @@ public sealed class GlobalTriggerListener : IDisposable
     private nuint _startMenuTimer;
     private bool _maskWindowsRelease;
 
-    private GlobalTriggerListener(ActivationTrigger trigger, Action activated)
+    private GlobalTriggerListener(ActivationTrigger trigger, Action activated, TimeSpan? doubleTapInterval, TimeProvider timeProvider)
     {
         _trigger = trigger;
         _activated = activated;
         _hookProcedure = OnKeyboard;
         if (trigger.Kind == TriggerKind.DoubleTap)
         {
-            _taps = new DoubleTapDetector(trigger.Key, TimeProvider.System);
+            _taps = new DoubleTapDetector(trigger.Key, timeProvider, doubleTapInterval);
         }
         else if (trigger.UsesKeyboardHook)
         {
@@ -63,7 +63,14 @@ public sealed class GlobalTriggerListener : IDisposable
     /// Starts listening. Throws <see cref="Win32Exception"/> when the trigger cannot be registered, for example
     /// because another application already owns the key combination.
     /// </summary>
-    public static GlobalTriggerListener Start(ActivationTrigger trigger, Action activated)
+    /// <param name="trigger">The trigger to listen for.</param>
+    /// <param name="activated">Called on the listener thread when the trigger fires.</param>
+    /// <param name="doubleTapInterval">
+    /// The double-tap interval; <see cref="DoubleTapDetector.DefaultInterval"/> when <see langword="null"/>.
+    /// </param>
+    /// <param name="timeProvider">Clock for double-tap timing; <see cref="TimeProvider.System"/> when <see langword="null"/>.</param>
+    public static GlobalTriggerListener Start(ActivationTrigger trigger, Action activated, TimeSpan? doubleTapInterval = null,
+        TimeProvider? timeProvider = null)
     {
         ArgumentNullException.ThrowIfNull(trigger);
         ArgumentNullException.ThrowIfNull(activated);
@@ -72,7 +79,7 @@ public sealed class GlobalTriggerListener : IDisposable
             throw new ArgumentException("The trigger is not valid.", nameof(trigger));
         }
 
-        var listener = new GlobalTriggerListener(trigger, activated);
+        var listener = new GlobalTriggerListener(trigger, activated, doubleTapInterval, timeProvider ?? TimeProvider.System);
         listener._thread.Start();
         var error = listener._started.Task.GetAwaiter().GetResult();
         if (error != 0)
@@ -119,7 +126,7 @@ public sealed class GlobalTriggerListener : IDisposable
                 {
                     // A single Win tap: no second tap came, so open Start as Windows would have.
                     CancelStartMenu();
-                    TapWindowsKey();
+                    _ = TapWindowsKey();
                 }
             }
         }
@@ -171,8 +178,9 @@ public sealed class GlobalTriggerListener : IDisposable
             case KeyDisposition.Activate:
                 if (_trigger.Modifiers.HasFlag(TriggerModifiers.Windows))
                 {
-                    // Windows saw Win go down but not the swallowed key, so it would open Start on release.
-                    MaskWindowsKey();
+                    // Windows saw Win go down but not the swallowed key, so it would open Start on release. If injection is
+                    // refused, Start opens on release instead; the release itself still passes, so Win cannot stick.
+                    _ = MaskWindowsKey();
                 }
 
                 // Keep the hook fast: the handler only queues work for the UI thread.
@@ -219,19 +227,25 @@ public sealed class GlobalTriggerListener : IDisposable
             return false;
         }
 
+        // The real release is only swallowed once its masked replacement was injected. When Windows refuses injection,
+        // for example while an elevated window is in front, the real release passes instead: Start may open, but Win
+        // must never be left down, or later keys would act as Win shortcuts.
         if (_maskWindowsRelease)
         {
             // Release of the second tap: the launcher is opening, so do not toggle Start as well.
             _maskWindowsRelease = false;
-            ReleaseWindowsKeyMasked(key);
-            return true;
+            return ReleaseWindowsKeyMasked(key);
         }
 
         if (_taps.IsAwaitingSecondTap)
         {
             // Possibly the first of two taps: hold Start back until the interval shows whether a second tap follows.
-            ReleaseWindowsKeyMasked(key);
             CancelStartMenu();
+            if (!ReleaseWindowsKeyMasked(key))
+            {
+                return false;
+            }
+
             _startMenuTimer = SetTimer(0, 0, (uint)Math.Ceiling(_taps.Interval.TotalMilliseconds), 0);
             return true;
         }

@@ -8,7 +8,17 @@ public static class ShellIcon
 {
     private const int IconOnly = 0x04;
 
-    /// <summary>Gets the shell icon as top-down, premultiplied BGRA pixels. Call from a worker thread.</summary>
+    // Two threads, so one slow icon (for example on a sleeping network drive) does not hold up all the others.
+    private static readonly StaWorker Worker = new(2, "QAM shell icons");
+
+    /// <summary>
+    /// Gets the shell icon as top-down, premultiplied BGRA pixels, read on a single-threaded apartment worker thread as
+    /// shell icon handlers expect.
+    /// </summary>
+    public static Task<(int Width, int Height, byte[] Pixels)?> ReadAsync(string path, int pixelSize) =>
+        Worker.RunAsync(() => Read(path, pixelSize));
+
+    /// <summary>Gets the shell icon as top-down, premultiplied BGRA pixels. Call from a single-threaded apartment worker thread.</summary>
     public static (int Width, int Height, byte[] Pixels)? Read(string path, int pixelSize)
     {
         var interfaceId = typeof(IShellItemImageFactory).GUID;

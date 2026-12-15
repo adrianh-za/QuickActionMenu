@@ -26,11 +26,42 @@ public sealed class TriggerRecorderTests
     }
 
     [Fact]
-    public void Process_CtrlA_RecordsChord()
+    public void Process_CtrlK_RecordsChord()
     {
         var recorder = new TriggerRecorder(_time);
         Assert.Null(recorder.Process(VirtualKeys.Control, true));
-        Assert.Equal("Ctrl+A", recorder.Process('A', true)?.ToString());
+        Assert.Equal("Ctrl+K", recorder.Process('K', true)?.ToString());
+    }
+
+    [Fact]
+    public void Process_CtrlC_IsRejectedAsReserved()
+    {
+        var recorder = new TriggerRecorder(_time);
+        recorder.Process(VirtualKeys.Control, true);
+
+        Assert.Null(recorder.Process('C', true));
+        Assert.Equal("Ctrl+C", recorder.Rejected?.ToString());
+    }
+
+    [Fact]
+    public void Process_ShiftLetter_IsRejectedAsReserved()
+    {
+        var recorder = new TriggerRecorder(_time);
+        recorder.Process(VirtualKeys.LeftShift, true);
+
+        Assert.Null(recorder.Process('A', true));
+        Assert.Equal("Shift+A", recorder.Rejected?.ToString());
+    }
+
+    [Fact]
+    public void Process_KeyAfterRejection_ClearsRejected()
+    {
+        var recorder = new TriggerRecorder(_time);
+        recorder.Process(VirtualKeys.Control, true);
+        recorder.Process('C', true);
+
+        Assert.Equal("Ctrl+K", recorder.Process('K', true)?.ToString());
+        Assert.Null(recorder.Rejected);
     }
 
     [Fact]
@@ -50,8 +81,12 @@ public sealed class TriggerRecorderTests
     }
 
     [Fact]
-    public void Process_PlainFunctionKey_RecordsChord() =>
-        Assert.Equal("F12", new TriggerRecorder(_time).Process(0x7B, true)?.ToString());
+    public void Process_PlainExtendedFunctionKey_RecordsChord() =>
+        Assert.Equal("F13", new TriggerRecorder(_time).Process(0x7C, true)?.ToString());
+
+    [Fact]
+    public void Process_PlainStandardFunctionKey_IsIgnored() =>
+        Assert.Null(new TriggerRecorder(_time).Process(0x74, true));
 
     [Fact]
     public void Process_ReleasedModifierThenLetter_IsIgnored()

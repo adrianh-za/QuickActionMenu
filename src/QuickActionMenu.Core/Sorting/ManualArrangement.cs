@@ -12,7 +12,7 @@ public static class ManualArrangement
 {
     /// <summary>
     /// Moves an action next to a target action: after it when moving forward in the visible order, before it when
-    /// moving backward. All actions, including disabled ones, are renumbered 0..n-1 in their existing manual order.
+    /// moving backward. All actions are renumbered 0..n-1 in their existing manual order.
     /// </summary>
     /// <param name="catalog">Current catalog.</param>
     /// <param name="movedId">The dragged action.</param>

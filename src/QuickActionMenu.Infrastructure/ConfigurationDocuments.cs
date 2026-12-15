@@ -4,6 +4,7 @@ using System.Text.Json.Serialization;
 using QuickActionMenu.Core.Actions;
 using QuickActionMenu.Core.Activation;
 using QuickActionMenu.Core.Catalog;
+using QuickActionMenu.Core.Placement;
 using QuickActionMenu.Core.Projection;
 using QuickActionMenu.Core.Sorting;
 
@@ -37,6 +38,27 @@ public sealed record PopupConfiguration(ActionCatalog Catalog, PopupOptions Opti
     public ActivationTrigger? Trigger { get; init; } = ActivationTrigger.Default;
 
     /// <summary>
+    /// Longest gap between the taps of a double-tap trigger, and the longest each tap may be held; between
+    /// <see cref="DoubleTapDetector.MinimumInterval"/> and <see cref="DoubleTapDetector.MaximumInterval"/>.
+    /// </summary>
+    public TimeSpan DoubleTapInterval { get; init; } = DoubleTapDetector.DefaultInterval;
+
+    /// <summary>Display and position the launcher opens at.</summary>
+    public PlacementOptions Placement { get; init; } = PlacementOptions.Default;
+
+    /// <summary>Whether the launcher stays above other windows.</summary>
+    public bool AlwaysOnTop { get; init; } = true;
+
+    /// <summary>Whether the launcher shows its keyboard hints footer.</summary>
+    public bool ShowFooter { get; init; } = true;
+
+    /// <summary>Whether the launcher hides to the notification area after running an action.</summary>
+    public bool MinimiseAfterLaunch { get; init; } = true;
+
+    /// <summary>Whether Quick Action Menu starts, minimised to the notification area, when the user signs in to Windows.</summary>
+    public bool StartWithWindows { get; init; } = true;
+
+    /// <summary>
     /// Whether <paramref name="other"/> holds the same <c>actions.json</c> snapshot. Settings may differ: a theme or
     /// settings save replaces the configuration object without touching the actions, so object identity is not a
     /// test for stale actions.
@@ -58,22 +80,39 @@ public static partial class ConfigurationDocuments
         NumberHandling = JsonNumberHandling.Strict,
         RespectNullableAnnotations = true,
         IgnoreReadOnlyProperties = true,
+        // Members match without regard to case, so "actions" and "Actions" together would be ambiguous; reject them on load
+        // rather than letting one silently win and saves fail later.
+        AllowDuplicateProperties = false,
         WriteIndented = true,
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase, allowIntegerValues: false) },
     };
 
+    /// <summary>
+    /// Loads the configuration the app uses. The local folder is created when missing, as on first run. A custom folder
+    /// named by <c>bootstrap.json</c> that is missing, for example a disconnected drive or a renamed synchronised folder,
+    /// is reported as an error instead, so empty starter documents are not created in its place.
+    /// </summary>
+    public static Task<PopupConfiguration> LoadAsync(string directory, string localDirectory, CancellationToken cancellationToken)
+    {
+        if (!ConfigurationLocation.IsSameDirectory(directory, localDirectory) && !Directory.Exists(directory))
+        {
+            return Task.FromResult(PopupConfiguration.Default with
+            {
+                Error = $"The configuration folder {directory} was not found. Reconnect its drive, or choose another folder in Settings.",
+            });
+        }
+
+        return LoadAsync(directory, cancellationToken);
+    }
+
+    /// <summary>Loads the configuration in <paramref name="directory"/>, creating the folder and starter documents when missing.</summary>
     public static async Task<PopupConfiguration> LoadAsync(string directory, CancellationToken cancellationToken)
     {
         var document = ActionsFile;
         try
         {
             Directory.CreateDirectory(directory);
-            var actionsBytes = await ReadAsync(directory, document, """
-                {
-                  "schemaVersion": 2,
-                  "actions": []
-                }
-                """, cancellationToken).ConfigureAwait(false);
+            var actionsBytes = await ReadAsync(directory, document, StarterActions(), cancellationToken).ConfigureAwait(false);
             var actions = Deserialize<ActionsDocument>(actionsBytes);
 
             if (actions.SchemaVersion != 2)
@@ -102,7 +141,16 @@ public static partial class ConfigurationDocuments
                   "sorting": { "mode": "manual", "nameSource": "display" },
                   "filter": { "visibility": "always", "fuzzyEnabled": true },
                   "grid": { "iconSizeDip": 48 },
-                  "appearance": { "theme": "auto" }
+                  "appearance": { "theme": "auto" },
+                  "activation": { "trigger": "Alt+Alt", "doubleTapIntervalMs": 300 },
+                  "window": {
+                    "monitor": "primary",
+                    "position": "center",
+                    "alwaysOnTop": true,
+                    "showFooter": true,
+                    "minimiseAfterLaunch": true
+                  },
+                  "startup": { "startWithWindows": true }
                 }
                 """, cancellationToken).ConfigureAwait(false);
             var settings = Deserialize<SettingsDocument>(settingsBytes);
@@ -119,6 +167,13 @@ public static partial class ConfigurationDocuments
                 Theme = ParseTheme(settings.Appearance.Theme),
                 // An unreadable trigger disables activation rather than failing the whole configuration.
                 Trigger = ActivationTrigger.TryParse(settings.Activation.Trigger, out var trigger) ? trigger : null,
+                // Out-of-range values, including negative ones from a hand edit, are limited rather than rejected.
+                DoubleTapInterval = DoubleTapDetector.ClampInterval(TimeSpan.FromMilliseconds(settings.Activation.DoubleTapIntervalMs)),
+                Placement = new PlacementOptions(settings.Window.Monitor, settings.Window.Position),
+                AlwaysOnTop = settings.Window.AlwaysOnTop,
+                ShowFooter = settings.Window.ShowFooter,
+                MinimiseAfterLaunch = settings.Window.MinimiseAfterLaunch,
+                StartWithWindows = settings.Startup.StartWithWindows,
                 SettingsRevision = Convert.ToHexString(SHA256.HashData(settingsBytes)),
                 ActionsRevision = Convert.ToHexString(SHA256.HashData(actionsBytes)),
             };
@@ -137,6 +192,25 @@ public static partial class ConfigurationDocuments
             return Failed(document, "The local configuration could not be read or created.");
         }
     }
+
+    /// <summary>
+    /// The actions document written when <c>actions.json</c> does not exist yet: one File Explorer action, so the launcher
+    /// is not empty on first run. The target uses <c>%WINDIR%</c> so a shared configuration folder works on every PC.
+    /// </summary>
+    private static string StarterActions() => JsonSerializer.Serialize(new ActionsDocument
+    {
+        SchemaVersion = 2,
+        Actions =
+        [
+            new ActionDefinition
+            {
+                Id = Guid.NewGuid(),
+                Type = ActionType.Application,
+                OriginalName = "File Explorer",
+                Target = @"%WINDIR%\explorer.exe",
+            },
+        ],
+    }, JsonOptions);
 
     /// <summary>Unknown or missing values follow Windows; <c>system</c> is accepted as an alias of <c>auto</c>.</summary>
     private static ThemePreference ParseTheme(string? text) => text?.Trim().ToUpperInvariant() switch
@@ -171,9 +245,10 @@ public static partial class ConfigurationDocuments
                 cancellationToken.ThrowIfCancellationRequested();
                 File.Move(temporaryPath, path);
             }
-            catch (IOException) when (File.Exists(path))
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException && File.Exists(path))
             {
-                // Another instance created the starter first.
+                // Another instance created the starter first. A move racing another move can be refused as access denied
+                // rather than as an existing file.
             }
             finally
             {
@@ -199,6 +274,8 @@ public static partial class ConfigurationDocuments
         public GridSettings Grid { get; init; } = new();
         public AppearanceSettings Appearance { get; init; } = new();
         public ActivationSettings Activation { get; init; } = new();
+        public WindowSettings Window { get; init; } = new();
+        public StartupSettings Startup { get; init; } = new();
     }
 
     private sealed record FilterSettings(FilterVisibility Visibility = FilterVisibility.Always, bool FuzzyEnabled = true);
@@ -208,5 +285,16 @@ public static partial class ConfigurationDocuments
     private sealed record AppearanceSettings(string? Theme = "auto");
 
     /// <summary>An empty or null trigger disables global activation.</summary>
-    private sealed record ActivationSettings(string? Trigger = "Alt+Alt");
+    private sealed record ActivationSettings(string? Trigger = "Alt+Alt", int DoubleTapIntervalMs = DefaultDoubleTapIntervalMs);
+
+    private const int DefaultDoubleTapIntervalMs = 300;
+
+    private sealed record WindowSettings(
+        MonitorPreference Monitor = MonitorPreference.Primary,
+        PositionPreference Position = PositionPreference.Center,
+        bool AlwaysOnTop = true,
+        bool ShowFooter = true,
+        bool MinimiseAfterLaunch = true);
+
+    private sealed record StartupSettings(bool StartWithWindows = true);
 }

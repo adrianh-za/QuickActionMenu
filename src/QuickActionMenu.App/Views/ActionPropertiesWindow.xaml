@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Window
-    x:Class="QuickActionMenu.App.Views.ShortcutPropertiesWindow"
+    x:Class="QuickActionMenu.App.Views.ActionPropertiesWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="Shortcut properties">
-    <Grid x:Name="Root" Padding="24,16,24,20" RowSpacing="12" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}">
+    Title="Action properties">
+    <Grid x:Name="Root" Padding="24,16,24,20" RowSpacing="12" Background="{ThemeResource LauncherBackgroundBrush}">
         <Grid.Resources>
             <ResourceDictionary>
                 <ResourceDictionary.ThemeDictionaries>
@@ -24,7 +24,8 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-        <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <!-- The negative margin and matching padding give the scroll bar its own gutter instead of overlapping fields. -->
+        <ScrollViewer Margin="0,0,-16,0" Padding="0,0,16,0" VerticalScrollBarVisibility="Auto">
             <StackPanel Spacing="12">
                 <StackPanel Spacing="16">
                     <Grid ColumnSpacing="14">
@@ -67,9 +68,26 @@
                     <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
 
                     <StackPanel Spacing="4">
-                        <RadioButton x:Name="DefaultIcon" Content="Use default icon" GroupName="ShortcutIcon" Checked="OnIconModeChanged" />
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <RadioButton x:Name="DefaultIcon" Content="Use default icon" GroupName="ActionIcon" Checked="OnIconModeChanged" />
+                            <Button
+                                x:Name="RefreshIconButton"
+                                Grid.Column="1"
+                                AutomationProperties.Name="Refresh the default icon now"
+                                ToolTipService.ToolTip="Read the icon from the target again"
+                                Click="OnRefreshIcon">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <FontIcon Glyph="&#xE72C;" FontSize="14" />
+                                    <TextBlock Text="Refresh icon" />
+                                </StackPanel>
+                            </Button>
+                        </Grid>
                         <CheckBox x:Name="RefreshIcon" Content="Refresh when QAM starts" Margin="32,0,0,0" />
-                        <RadioButton x:Name="CustomIcon" Content="Use custom icon" GroupName="ShortcutIcon" Checked="OnIconModeChanged" />
+                        <RadioButton x:Name="CustomIcon" Content="Use custom icon" GroupName="ActionIcon" Checked="OnIconModeChanged" />
                         <Grid ColumnSpacing="8">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
@@ -79,7 +97,7 @@
                                 x:Name="IconPath"
                                 AutomationProperties.Name="Custom icon source"
                                 PlaceholderText="Select icon source…"
-                                LostFocus="OnPreviewFieldChanged" />
+                                LostFocus="OnPathFieldLostFocus" />
                             <Button
                                 x:Name="IconBrowse"
                                 Grid.Column="1"
@@ -97,7 +115,7 @@
                             TextWrapping="Wrap" />
                     </StackPanel>
                 </StackPanel>
-                <Expander x:Name="ShortcutDetails" Header="Shortcut details" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                <Expander x:Name="ActionDetails" Header="Action details" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
                     <StackPanel Spacing="12">
                         <Grid ColumnSpacing="8">
                             <Grid.ColumnDefinitions>
@@ -113,7 +131,6 @@
                                 ToolTipService.ToolTip="Restore original name"
                                 Click="OnRestoreName" />
                         </Grid>
-                        <CheckBox x:Name="EnabledBox" Content="Enabled" AutomationProperties.Name="Shortcut enabled" />
                     </StackPanel>
                 </Expander>
 
@@ -129,13 +146,13 @@
                                 x:Name="TargetBox"
                                 Header="Target"
                                 PlaceholderText="Path, folder or web address"
-                                LostFocus="OnPreviewFieldChanged" />
+                                LostFocus="OnTargetLostFocus" />
                             <Button
                                 x:Name="TargetBrowse"
                                 Grid.Column="1"
                                 Content="Browse"
                                 VerticalAlignment="Bottom"
-                                AutomationProperties.Name="Browse for shortcut target"
+                                AutomationProperties.Name="Browse for action target"
                                 Click="OnBrowseTarget" />
                         </Grid>
                         <TextBox
@@ -144,7 +161,7 @@
                             AcceptsReturn="True"
                             TextWrapping="Wrap"
                             MaxHeight="100" />
-                        <TextBox x:Name="WorkingDirectory" Header="Working directory" />
+                        <TextBox x:Name="WorkingDirectory" Header="Working directory" LostFocus="OnPathFieldLostFocus" />
                         <ComboBox x:Name="WindowState" Header="Window state" HorizontalAlignment="Stretch">
                             <ComboBoxItem Content="Normal" />
                             <ComboBoxItem Content="Minimized" />

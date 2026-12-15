@@ -4,37 +4,46 @@
 > Requirement IDs (QAM-xxx) and section numbers (§) refer to the specification.
 > Update this file in the same pull request as the work it describes.
 
-**Last updated:** 14 December 2026
+**Last updated:** 15 December 2026
 
 ## Status at a glance
 
 | Phase | Status |
 |---|---|
 | 0 — Foundation | Mostly done: native interop spikes outstanding |
-| 1 — Core popup | In progress: manual configuration, popup and basic launching implemented |
-| 2 — Action management | Models and sorting done; everything else not started |
-| 3 — Advanced activation | Not started |
-| 4 — Settings and storage | Not started |
+| 1 — Core popup | Mostly done: tray, placement, background start; mixed-DPI testing outstanding |
+| 2 — Action management | Add, edit, delete, drag and drop, icon refresh done; icon cache and remaining types outstanding |
+| 3 — Advanced activation | Double taps and Win triggers done; mouse gestures, exclusions and pause outstanding |
+| 4 — Settings and storage | Two-tab Settings, configuration folder, backups, import/export, start with Windows done; sync and migration outstanding |
 | 5 — Hardening and release | Release workflow exists; everything else not started |
 
-**What the app does today:** running it directly opens the action grid. On first run it creates
-`actions.json` and `settings.json` in `%LOCALAPPDATA%\QuickActionMenu`. Use the schema examples in
-[Specification.md](Specification.md#6-configuration-schema-and-storage-proposed) to populate the
-starter catalog, then reopen the app. Launch by clicking a tile or pressing Enter with a selection.
-Escape closes the window. Configuration or launch errors appear in the popup.
-The launcher presents one searchable grid of every enabled action. Open the gear menu for
-**Settings** (also **Ctrl+,**) or **Add shortcut**; right-click empty grid space for **Add shortcut**, or right-click a tile
-for its **Properties**.
-**Save** updates `settings.json` and the running popup, then closes Settings. **Cancel** discards unsaved edits.
-Settings and Shortcut properties are floating modal windows owned by the launcher.
-Tap **Alt** twice (default) or press the shortcut recorded in Settings to bring the launcher to the front. Win
-shortcuts work too: **Win+Win**, or a Win chord such as **Win+P**, is caught by a low-level hook that swallows the chord
-key and stops Start opening. With Win+Win, a single Win tap opens Start after the 300 ms double-tap interval.
-The launcher always minimises to the notification area: Escape and the minimise button hide it instead of exiting.
-Clicking outside the launcher leaves it open, so items can be dragged in from other windows. Resize it from any edge or corner; tiles flow to fill the width.
-The theme button beside the gear cycles Auto (follows Windows, including live changes), Light and Dark, and saves the
-choice to `settings.json` (`appearance.theme`: `auto`, `light` or `dark`; default `auto`). Settings offers the same choice. Launching the app again brings the running instance to the front.
-In manual order, drag tiles to rearrange them; drop files, folders, shortcuts or links on the grid to add them.
+**What the app does today:** on first run it creates `actions.json` and `settings.json` in
+`%LOCALAPPDATA%\QuickActionMenu`, with a File Explorer action, and registers itself to start with Windows. A sign-in start (`--background`) stays in
+the notification area; a normal start shows the launcher.
+
+- **Launcher:** one searchable grid of every action. Click a tile or press Enter to run it; by default the launcher then
+  minimises to the notification area (Settings › Grid › *Minimise … after running an action*). Arrow keys move the
+  selection; Left and Right loop through the items. Typing anywhere, including after clicking the background, goes to
+  the filter. Escape and the minimise button hide the launcher to the notification area. It stays on top by default
+  and can be resized from any edge. The footer shows keyboard hints (optional) and the global shortcut.
+- **Menus:** the gear menu has **Add action**, **Settings** (**Ctrl+,**), **About** and **Exit**. Right-click empty grid
+  space for **Add action** and **Sort by** (Manual, Name ascending, Name descending; the active one is checked; the
+  choice is saved). Right-click a tile for **Open**, **Properties** and **Delete** (with confirmation). The tray menu
+  has **Open Quick Action Menu**, **Add action**, **Settings**, **About** and **Exit**, drawn in the app's light or dark
+  theme.
+- **Action properties:** name, icon (default or custom, **Refresh icon**, refresh at start), type, target, arguments,
+  working directory and window state. Drag tiles to rearrange them in manual order; drop files, folders, shortcuts or
+  links on the grid to add them.
+- **Settings** (resizable, two tabs, Save/Cancel): **Grid** — icon size, keyboard hints footer, sort order and name,
+  filter box, fuzzy matching, minimise after running, **Refresh all default icons**. **App** — theme, global shortcut
+  (default Alt+Alt; Win+Win and Win chords supported), double-tap delay, *Open on* (main display or last display), *Position* (centre
+  or last position, falling back to the centre when it no longer fits), always on top, start with Windows,
+  configuration folder (open, change with copy, use default), backups folder, import and export (`.zip`).
+- **Storage:** before the first change of each day, `actions.json` and `settings.json` are copied to `backups/`
+  (newest 14 kept). `bootstrap.json` (custom folder) and `window-state.json` (last position) always stay local.
+- The theme button beside the gear cycles Auto (follows Windows, including live changes), Light and Dark. Launching the
+  app again brings the running instance to the front. Dialogs have the app icon, share the launcher's background and
+  have size limits where resizable.
 
 ## Phase 0 — Foundation
 
@@ -63,7 +72,7 @@ Done (Core logic, PR #2):
 - [x] Projection of every enabled action, filtered by the query (QAM-010, §4.3); groups (QAM-017) withdrawn
 - [x] Filter ranking: exact > prefix > substring > fuzzy (QAM-010)
 - [x] Popup state: query, selection, reload handling (`PopupSession`)
-- [x] Grid keyboard navigation (QAM-011)
+- [x] Grid keyboard navigation (QAM-011); Left/Right loop through the items
 
 Done (makes the app usable with a hand-edited `actions.json`):
 
@@ -82,14 +91,19 @@ accept an array of arguments.
 
 Then:
 
-- [ ] Tray icon with left-click toggle and context menu; recovery after Explorer restarts (QAM-015, §5.5)
+- [x] Tray icon with context menu (Open, Add action, Settings, About, Exit) themed to match the app
+  ([ADR 0004](decisions/0004-themed-tray-menu.md)); recovery after Explorer restarts (QAM-015, §5.5)
+- [ ] Tray: left-click toggle, Pause triggers, Start with Windows check, Open configuration folder
 - [x] Single instance: a named per-session event; a second launch brings the running popup to the front (QAM-016, §5.5)
 - [x] Standard hotkeys via `RegisterHotKey`, recorded in Settings; default Alt+Alt (see decisions) (QAM-002, §5.1)
 - [x] Win triggers: Win+Win and Win chords through a low-level hook with Start-menu masking; recorded through a capture hook
   ([ADR 0003](decisions/0003-windows-key-triggers.md))
 - [x] Ctrl+, opens Settings from the launcher
-- [ ] Pre-initialised hidden popup; placement on the pointer's monitor (QAM-001, QAM-004). Dismiss on focus loss was
-  tried and removed: it broke dragging new shortcuts in from other windows.
+- [x] Window placement: main or last display, centre or last position with bounds fallback, remembered size, always on
+  top (QAM-004); Core `WindowPlacement` with tests
+- [x] Hidden start: `--background` creates the tray icon and trigger without showing the launcher (QAM-001, QAM-016)
+- [ ] Placement on the pointer's monitor (QAM-004). Dismiss on focus loss was tried and removed: it broke dragging new
+  actions in from other windows.
 - [x] Auto/Light/Dark theme with live system change detection, saved in settings (QAM-003, §5.4.1)
 - [ ] Labels and placeholder icons (real icons arrive in phase 2)
 - [ ] Exit criteria: popup works end to end with no compulsory trigger; ordinary app launch works
@@ -103,9 +117,13 @@ Done:
 
 Remaining:
 
-- [ ] Action editor: add, edit, duplicate, delete, enable/disable, test; restore original name (QAM-006)
+- [x] Action editor: add, edit, delete (tile menu, with confirmation), restore original name (QAM-006)
+- [x] Per-action enabled flag withdrawn; `enabled` from earlier builds is dropped on save (QAM-006)
+- [x] Terminology: "action" throughout the UI and code (`ActionTile`, `ActionPropertiesWindow`)
+- [ ] Action editor: duplicate and test (QAM-006)
 - [ ] Remaining action types: shortcut, packaged app (AUMID), PowerShell, batch, command; run as administrator (QAM-005)
-- [ ] Icons: shell extraction, `icon-cache/` PNGs, in-memory cache, startup refresh, cache folder watcher (QAM-007, §5.4)
+- [x] Manual icon refresh: Refresh icon (Action properties) and Refresh all default icons (Settings) (QAM-007)
+- [ ] Icons: `icon-cache/` PNGs, startup refresh, cache folder watcher (QAM-007, §5.4)
 - [ ] Custom icon browser for EXE/DLL/ICO/images/folders (QAM-007, §14.4)
 - [x] Drag and drop: reorder in manual mode (persists `manualOrder`), add from Explorer, desktop or browser links (QAM-008)
 - [ ] Fixed-cell layout with gaps (QAM-003, QAM-008)
@@ -125,13 +143,18 @@ Remaining:
 ## Phase 4 — Settings and storage
 
 - [x] Popup Settings tool window with draft and Save/Cancel for the implemented appearance, activation, grid, sorting and search options (QAM-014)
+- [x] Settings split into Grid and App tabs; footer, minimise after launch, always on top and placement options (QAM-014)
+- [x] About window: version, large icon, links to GitHub releases, source and issues, licence and runtime
 - [ ] Remaining settings sections and appearance preview (QAM-014)
-- [ ] `bootstrap.json`, custom configuration folder, portable mode, move/copy with rollback (QAM-012)
+- [x] `bootstrap.json` and custom configuration folder with copy or use-existing (QAM-012)
+- [ ] Portable mode; rollback when a move fails part-way (QAM-012)
 - [ ] `local-settings.json` machine overrides (QAM-013, §6.4)
-- [ ] Atomic writes, schema migration, backups, last-known-good recovery (§6.5)
+- [x] Daily backups in `backups/` (newest 14 per document) and snapshots before import or folder change (§6.5)
+- [ ] Schema migration, last-known-good recovery, restore from a backup in the UI (§6.5)
 - [ ] External change detection, debounced reload, conflict handling (QAM-013)
-- [ ] Import/export; warn before first run of imported executable targets
-- [ ] Start with Windows via `HKCU\...\Run`, silent `--background` start (QAM-016)
+- [x] Import/export of `actions.json` and `settings.json` as a validated `.zip`
+- [ ] Include icon assets in exports; warn before first run of imported executable targets
+- [x] Start with Windows via `HKCU\...\Run` (default on), silent `--background` start (QAM-016)
 - [ ] Exit criteria: shared configuration works on two PCs; silent startup and conflict recovery tested
 
 ## Phase 5 — Hardening and release
@@ -139,6 +162,7 @@ Remaining:
 Done:
 
 - [x] Release workflow producing a self-contained win-x64 zip with checksum (#1)
+- [x] Version shown in About: `VersionPrefix` in `Directory.Build.props` for local builds, the tag for releases
 
 Remaining:
 
@@ -155,16 +179,59 @@ Remaining:
 Recorded in [Architecture.md](Architecture.md#core-domain):
 
 - Natural sort uses invariant character codes, not locale collation (§12 "Sorting locale").
-- Disabled actions are excluded from the popup.
+- The per-action enabled flag was withdrawn: every action is shown, and unwanted actions are deleted.
 - Configuration loading is pulled forward from phase 4 into phase 1 so the popup can show real actions.
 - **Default trigger Alt+Alt (deviates from QAM-002).** By request, the starter configuration enables a double tap
   of Alt. Taps are detected without suppression, so the first tap may still activate the foreground app's menu bar.
   Clear the shortcut in Settings to run with no trigger.
+- **Starter action:** first run is detected by `actions.json` being missing, not by a separate flag, so deleting the
+  file starts again from the starter. The new file holds one *File Explorer* action (`%WINDIR%\explorer.exe`, so it
+  works from a shared folder on any PC). An existing file, even an empty one, is never changed.
 - The single trigger is stored as text in `settings.json` (`activation.trigger`, for example `"Alt+Alt"` or
   `"Ctrl+Shift+K"`; empty disables it) until `local-settings.json` exists (§6.4).
+- **Double-tap delay** (`activation.doubleTapIntervalMs`, default 300): the longest gap between the two taps and the
+  longest each tap may be held. Limited to 100–1000 ms: shorter is hard to tap deliberately, longer turns two separate
+  presses into a trigger and holds back Start for Win+Win. Out-of-range values in the file, including negative ones, are
+  limited on load; Settings will not save them.
+- **Pasted targets:** one pair of surrounding double quotes (Explorer's *Copy as path*) is removed from the target,
+  working directory and custom icon fields. A target is a single path, not a command line; text with further quotes
+  inside is left for validation to reject.
 - Double taps use Alt, Ctrl, Shift or Win. Win+Win and Win chords go through a low-level hook that keeps Start from
-  opening ([ADR 0003](decisions/0003-windows-key-triggers.md)). Injected input is ignored.
+  opening ([ADR 0003](decisions/0003-windows-key-triggers.md)). Injected input is ignored. A swallowed Win release is
+  replaced only when its injection succeeds; otherwise the real release passes, so Win can never stick down.
+- **Trigger limits:** a registered trigger swallows its keys in every app, so chords that would take over typing or
+  well-known shortcuts are refused: keys other than F13–F24 need Ctrl, Alt or Win (Shift alone still types), and common
+  shortcuts such as Ctrl+C/V/X/Z/A/S, Ctrl+Tab, Alt+Tab and Alt+F4 are reserved. The recorder says why it ignored one.
+  A trigger that could not be registered is retried every 30 s; a hook-based trigger is reinstalled when the launcher is
+  opened from the notification area, because Windows silently removes a hook that once timed out.
+- **Changes made outside the app:** saves check the document's revision. When it changed (a hand edit, or a sync from
+  another PC), the launcher loads the latest version and asks for the change again; Settings and Action properties keep
+  what is shown, and saving again applies it over the latest version. The launcher also reloads when it is shown if
+  either document changed on disk. Saves from the launcher run one at a time against the current revision.
+- **Missing custom folder:** when the folder named by `bootstrap.json` is missing, the launcher reports it instead of
+  creating empty starter documents there. Settings still opens to choose another folder or import, but cannot save.
+- **Import** keeps the current `settings.json` when the export has none, refuses documents over 16 MB, and swaps the
+  documents in only after both are staged beside their targets, putting the first back if the second fails.
 - The launcher always minimises to the notification area. It does not hide on focus loss: that broke dragging new
-  shortcuts in from other windows, so it was removed together with its `popup.hideOnFocusLoss` setting.
+  actions in from other windows, so it was removed together with its `popup.hideOnFocusLoss` setting.
 - Dragging tiles is available only in manual order with no active filter; automatic sorting never writes
   `manualOrder` (QAM-008, QAM-009).
+- **Window placement:** the remembered position is stored as an offset from its display's work area and is used
+  only on that display: with *Main display + Last position*, a launcher last closed on another display opens centred on
+  the main display. The remembered size keeps its device-independent size when
+  the launcher opens on a display with a different scale. It is used only when the whole window fits; otherwise the
+  window is centred on that display, or on the main display when the remembered display is gone. Stored per PC in
+  `window-state.json`, never in a shared folder.
+- **Settings stored:** `window.monitor`, `window.position`, `window.alwaysOnTop`, `window.showFooter`,
+  `window.minimiseAfterLaunch` and `startup.startWithWindows`, all defaulting as listed in the specification §6.2.
+  Missing settings take the same defaults as the starter file. Always on top is reapplied each time the launcher is
+  shown, because the Windows App SDK presenter ignores the value while the window is hidden.
+  Theme and sort changes made outside Settings (theme button, Sort by menu) share one save queue.
+- **Start with Windows** keeps the `Run` value in step with the setting at every start in Release builds, refreshing a
+  stale path after an upgrade. Debug builds change it only from Settings, so a development build never replaces the
+  installed app's entry.
+- **Backups:** one copy per document per day, taken before the first change, keeps a whole day's edits undoable
+  without letting a burst of drags push older days out. Backup failures never block a save.
+- **Dialog size limits** are enforced with `WM_GETMINMAXINFO` in DIPs scaled by the window's DPI, because the units of
+  the Windows App SDK presenter limits are not documented.
+- **Tray menu theme** uses undocumented `uxtheme` exports ([ADR 0004](decisions/0004-themed-tray-menu.md)).

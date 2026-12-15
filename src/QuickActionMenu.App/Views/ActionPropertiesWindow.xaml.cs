@@ -11,11 +11,12 @@ using ActionIconSource = QuickActionMenu.Core.Actions.IconSource;
 
 namespace QuickActionMenu.App.Views;
 
-public sealed partial class ShortcutPropertiesWindow : Window
+public sealed partial class ActionPropertiesWindow : Window
 {
-    private readonly PopupConfiguration _configuration;
-    private readonly ActionDefinition? _original;
     private readonly string _directory;
+    private readonly Func<Task<PopupConfiguration?>> _reloadLatest;
+    private PopupConfiguration _configuration;
+    private ActionDefinition? _original;
     private readonly nint _window;
     private readonly string _initialArguments;
     private readonly TaskCompletionSource _closed = new();
@@ -23,24 +24,28 @@ public sealed partial class ShortcutPropertiesWindow : Window
     private int _previewVersion;
     private bool _opened;
     private bool _saving;
+    private bool _iconRefreshed;
+    private string? _inferredFrom;
 
     /// <summary>Creates the editor for an existing action, or for a new one optionally prefilled from a dropped item.</summary>
-    internal ShortcutPropertiesWindow(Window owner, string directory, PopupConfiguration configuration,
-        ActionDefinition? action, ActionDraft? draft = null)
+    /// <param name="reloadLatest">Loads the latest configuration after a save found actions.json changed on disk.</param>
+    internal ActionPropertiesWindow(Window owner, string directory, PopupConfiguration configuration,
+        ActionDefinition? action, ActionDraft? draft, Func<Task<PopupConfiguration?>> reloadLatest)
     {
         InitializeComponent();
         _window = WindowNative.GetWindowHandle(this);
         _directory = directory;
         _configuration = configuration;
+        _reloadLatest = reloadLatest;
         _original = action;
-        Title = action is null ? "Add shortcut" : "Shortcut properties";
+        Title = action is null ? "Add action" : "Action properties";
         SaveButton.Content = action is null ? "Add" : "Save";
-        OwnedWindow.Configure(this, owner, Root, 520, 760, resizable: true);
-        ShortcutDetails.IsExpanded = action is null;
+        OwnedWindow.Configure(this, owner, Root, new DialogSize(520, 760, MinimumWidth: 440, MinimumHeight: 420, MaximumWidth: 900, MaximumHeight: 1200));
+        ActionDetails.IsExpanded = action is null;
         LaunchOptionsPanel.IsExpanded = action is null;
-        OriginalName.Text = action?.OriginalName ?? draft?.OriginalName ?? "New shortcut";
+        OriginalName.Text = action?.OriginalName ?? draft?.OriginalName ?? "New action";
         DisplayName.Text = action?.DisplayName ?? string.Empty;
-        // A shortcut added by hand starts with its target, so lead the eye there: both sections start expanded (above)
+        // An action added by hand starts with its target, so lead the eye there: both sections start expanded (above)
         // and the target box takes focus once the window opens.
         _focusTargetOnOpen = action is null && draft is null;
 
@@ -61,7 +66,6 @@ public sealed partial class ShortcutPropertiesWindow : Window
         _initialArguments = ArgumentsBox.Text;
         WorkingDirectory.Text = action?.WorkingDirectory ?? string.Empty;
         WindowState.SelectedIndex = (int)(action?.LaunchOptions.WindowState ?? LaunchWindowState.Normal);
-        EnabledBox.IsChecked = action?.Enabled ?? true;
         RefreshIcon.IsChecked = action?.Icon.RefreshOnStartup ?? true;
         IconPath.Text = action?.Icon.CustomSource?.Path ?? string.Empty;
         if (action?.Icon.Mode == IconMode.Custom)
@@ -94,6 +98,9 @@ public sealed partial class ShortcutPropertiesWindow : Window
     }
 
     internal PopupConfiguration? Saved { get; private set; }
+
+    /// <summary>Whether the default icon was refreshed, so the launcher should drop its cached copy even without a save.</summary>
+    internal bool IconRefreshed => _iconRefreshed;
 
     private ActionType SelectedType => (ActionType)((ComboBoxItem)TypeChoice.SelectedItem).Tag;
 
@@ -133,6 +140,7 @@ public sealed partial class ShortcutPropertiesWindow : Window
     {
         var custom = ReferenceEquals(sender, CustomIcon);
         RefreshIcon.IsEnabled = !custom;
+        RefreshIconButton.IsEnabled = !custom;
         IconPath.IsEnabled = custom;
         IconBrowse.IsEnabled = custom;
         await UpdatePreviewAsync();
@@ -168,7 +176,53 @@ public sealed partial class ShortcutPropertiesWindow : Window
         }
     }
 
-    private async void OnPreviewFieldChanged(object sender, RoutedEventArgs args) => await UpdatePreviewAsync();
+    /// <summary>Removes quotes from a pasted path, such as one copied with Explorer's "Copy as path".</summary>
+    private async void OnPathFieldLostFocus(object sender, RoutedEventArgs args)
+    {
+        NormalizePath((TextBox)sender);
+        if (ReferenceEquals(sender, IconPath))
+        {
+            await UpdatePreviewAsync();
+        }
+    }
+
+    /// <summary>
+    /// Removes quotes from a pasted target and, for a new file action, infers the type and name as browsing does.
+    /// </summary>
+    private async void OnTargetLostFocus(object sender, RoutedEventArgs args)
+    {
+        var target = NormalizePath(TargetBox);
+        if (_original is null && target.Length > 0 && !string.Equals(target, _inferredFrom, StringComparison.Ordinal))
+        {
+            _inferredFrom = target;
+            if (SelectedType == ActionType.File && ActionInference.FromUri(target) is null)
+            {
+                SelectType(ActionInference.TypeFromExtension(target));
+            }
+
+            OriginalName.Text = ActionInference.InferName(SelectedType, target);
+        }
+
+        await UpdatePreviewAsync();
+    }
+
+    private static string NormalizePath(TextBox box)
+    {
+        var normalized = ActionInference.NormalizeTarget(box.Text);
+        if (!string.Equals(normalized, box.Text, StringComparison.Ordinal))
+        {
+            box.Text = normalized;
+        }
+
+        return normalized;
+    }
+
+    /// <summary>Reads the default icon from the target again; saving also drops any cached icon file.</summary>
+    private async void OnRefreshIcon(object sender, RoutedEventArgs args)
+    {
+        _iconRefreshed = true;
+        await UpdatePreviewAsync();
+    }
 
     private async Task UpdatePreviewAsync()
     {
@@ -181,7 +235,7 @@ public sealed partial class ShortcutPropertiesWindow : Window
         var custom = CustomIcon.IsChecked == true;
         var source = OptionalText(custom ? IconPath : TargetBox);
         var image = source is not null && (custom || SelectedType is ActionType.Application or ActionType.Shortcut or ActionType.File or ActionType.Folder)
-            ? await ShortcutIconLoader.LoadAsync(_directory, source, 96, custom, isFolder: !custom && SelectedType == ActionType.Folder)
+            ? await ActionIconLoader.LoadAsync(_directory, source, 96, custom, isFolder: !custom && SelectedType == ActionType.Folder)
             : null;
 
         if (_opened && version == _previewVersion)
@@ -224,6 +278,7 @@ public sealed partial class ShortcutPropertiesWindow : Window
         if (path is not null)
         {
             TargetBox.Text = path;
+            _inferredFrom = path;
             if (_original is null && type == ActionType.File)
             {
                 SelectType(ActionInference.TypeFromExtension(path));
@@ -275,7 +330,9 @@ public sealed partial class ShortcutPropertiesWindow : Window
             return;
         }
 
-        var target = TargetBox.Text.Trim();
+        var target = NormalizePath(TargetBox);
+        _ = NormalizePath(IconPath);
+        _ = NormalizePath(WorkingDirectory);
         var type = SelectedType;
         var iconPath = OptionalText(IconPath);
         var customIcon = CustomIcon.IsChecked == true;
@@ -305,7 +362,7 @@ public sealed partial class ShortcutPropertiesWindow : Window
             icon = icon with { CustomSource = iconPath is null ? null : new ActionIconSource(iconPath), AssetPath = null, CachePath = null };
         }
 
-        if (icon.Mode != original.Icon.Mode || (icon.Mode == IconMode.Default && original.Target != target))
+        if (icon.Mode != original.Icon.Mode || (icon.Mode == IconMode.Default && (original.Target != target || _iconRefreshed)))
         {
             icon = icon with { CachePath = null };
         }
@@ -329,29 +386,81 @@ public sealed partial class ShortcutPropertiesWindow : Window
             WorkingDirectory = OptionalText(WorkingDirectory),
             LaunchOptions = original.LaunchOptions with { WindowState = (LaunchWindowState)WindowState.SelectedIndex },
             Icon = icon,
-            Enabled = EnabledBox.IsChecked == true,
         };
         SetSaving(true);
         ShowError(null);
+        var conflict = false;
         try
         {
             var (catalog, revision) = await Task.Run(() =>
                 ConfigurationDocuments.SaveActionAsync(_directory, _configuration, action, CancellationToken.None));
             Saved = _configuration with { Catalog = catalog, ActionsRevision = revision };
         }
+        catch (ConfigurationChangedException)
+        {
+            conflict = true;
+        }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
         {
             ShowError(exception is InvalidDataException
                 ? exception.Message
-                : "Could not save the shortcut. Check that actions.json is writable and try again.");
+                : "Could not save the action. Check that actions.json is writable and try again.");
             return;
         }
         finally
         {
-            SetSaving(false);
+            if (!conflict)
+            {
+                SetSaving(false);
+            }
+        }
+
+        if (conflict)
+        {
+            await RebaseAfterConflictAsync();
+            return;
         }
 
         Close();
+    }
+
+    /// <summary>
+    /// actions.json changed on disk since this window opened. The launcher loads the latest version, and this action is
+    /// based on it from now on: the fields shown here are kept, so saving again applies them over the latest version of the
+    /// action, while fields not shown here, such as its order, come from the latest version.
+    /// </summary>
+    private async Task RebaseAfterConflictAsync()
+    {
+        var latest = await _reloadLatest();
+        SetSaving(false);
+        if (!_opened)
+        {
+            return;
+        }
+
+        if (latest is null)
+        {
+            ShowError("actions.json was changed outside Quick Action Menu and now has an error. Close this window and check the file.");
+            SaveButton.IsEnabled = false;
+            return;
+        }
+
+        if (_original is not null)
+        {
+            var current = latest.Catalog.Actions.FirstOrDefault(candidate => candidate.Id == _original.Id);
+            if (current is null)
+            {
+                ShowError("This action was deleted outside Quick Action Menu, so it cannot be saved.");
+                SaveButton.IsEnabled = false;
+                return;
+            }
+
+            _original = current;
+        }
+
+        _configuration = latest;
+        ShowError("actions.json was changed outside Quick Action Menu. Save again to apply what is shown here to the latest "
+            + "version, or Cancel to keep that version.");
     }
 
     private void SetSaving(bool saving)

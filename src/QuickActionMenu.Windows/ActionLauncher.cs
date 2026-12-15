@@ -37,11 +37,36 @@ public static class ActionLauncher
         }
     }
 
+    /// <summary>
+    /// Returns <see langword="true"/> when a local file-system target no longer exists. URI and website targets are
+    /// never reported as missing. Call on a worker thread as path probing can block on slow or offline drives.
+    /// </summary>
+    public static bool IsTargetMissing(ActionDefinition action, string configurationDirectory)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+
+        try
+        {
+            return action.Type switch
+            {
+                ActionType.Application or ActionType.Shortcut or ActionType.File
+                    => !File.Exists(ResolvePath(action.Target, configurationDirectory)),
+                ActionType.Folder => !Directory.Exists(ResolvePath(action.Target, configurationDirectory)),
+                _ => false,
+            };
+        }
+        catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            // A target that cannot even be resolved to a path cannot exist on disk.
+            return true;
+        }
+    }
+
     internal static ProcessStartInfo CreateStartInfo(ActionDefinition action, string configurationDirectory)
     {
-        if (!action.Enabled || action.LaunchOptions.RunAsAdministrator)
+        if (action.LaunchOptions.RunAsAdministrator)
         {
-            throw new InvalidDataException("This action is disabled or requests elevation, which is not supported yet.");
+            throw new InvalidDataException("This action requests elevation, which is not supported yet.");
         }
 
         var useShell = action.Type != ActionType.Application;

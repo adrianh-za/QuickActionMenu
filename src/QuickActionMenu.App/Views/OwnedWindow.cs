@@ -6,23 +6,42 @@ using WinRT.Interop;
 
 namespace QuickActionMenu.App.Views;
 
+/// <summary>
+/// The opening size of a dialog in device-independent pixels. A dialog with minimum and maximum sizes is resizable within
+/// them; without, it has a fixed size.
+/// </summary>
+internal sealed record DialogSize(int Width, int Height, int? MinimumWidth = null, int? MinimumHeight = null,
+    int? MaximumWidth = null, int? MaximumHeight = null)
+{
+    public bool IsResizable => MinimumWidth is not null;
+}
+
 /// <summary>Turns a window into a floating modal tool window owned by the launcher.</summary>
 internal static class OwnedWindow
 {
     /// <summary>
-    /// Owns <paramref name="window"/> by <paramref name="owner"/>, disables the owner until it closes, matches its theme to the
-    /// owner's and centres it on the owner's display.
+    /// Owns <paramref name="window"/> by <paramref name="owner"/>, disables the owner until it closes, gives it the app icon,
+    /// matches its theme to the owner's and centres it on the owner's display.
     /// </summary>
-    public static void Configure(Window window, Window owner, FrameworkElement root, int widthDip, int heightDip, bool resizable)
+    public static void Configure(Window window, Window owner, FrameworkElement root, DialogSize size)
     {
+        var handle = WindowNative.GetWindowHandle(window);
         var ownerHandle = WindowNative.GetWindowHandle(owner);
-        NativeWindow.SetOwner(WindowNative.GetWindowHandle(window), ownerHandle);
+        NativeWindow.SetOwner(handle, ownerHandle);
         var presenter = OverlappedPresenter.CreateForDialog();
-        presenter.IsResizable = resizable;
+        presenter.IsResizable = size.IsResizable;
         presenter.IsMinimizable = false;
         presenter.IsMaximizable = false;
         window.AppWindow.SetPresenter(presenter);
         window.AppWindow.IsShownInSwitchers = false;
+        UseApplicationIcon(window);
+        if (size.IsResizable)
+        {
+            // The closure keeps the native subclass procedure alive as long as the window.
+            var limits = WindowSizeLimits.Attach(handle, size.MinimumWidth!.Value, size.MinimumHeight ?? size.Height,
+                size.MaximumWidth ?? int.MaxValue / 4, size.MaximumHeight ?? int.MaxValue / 4);
+            window.Closed += (_, _) => limits.Dispose();
+        }
 
         if (owner.Content is FrameworkElement ownerRoot)
         {
@@ -44,8 +63,8 @@ internal static class OwnedWindow
             root.ActualThemeChanged += (_, _) => UpdateTheme();
         }
 
-        var scale = owner.Content.XamlRoot?.RasterizationScale ?? 1;
-        window.AppWindow.MoveAndResize(CenterOn(owner.AppWindow, (int)Math.Round(widthDip * scale), (int)Math.Round(heightDip * scale)));
+        var scale = NativeWindow.GetScale(ownerHandle);
+        window.AppWindow.MoveAndResize(CenterOn(owner.AppWindow, (int)Math.Round(size.Width * scale), (int)Math.Round(size.Height * scale)));
 
         // Modal: the owner ignores input until this window closes. Re-enable the owner before activating it, otherwise
         // Windows hands activation to whatever window was behind it.
@@ -53,8 +72,24 @@ internal static class OwnedWindow
         window.Closed += (_, _) =>
         {
             NativeWindow.SetEnabled(ownerHandle, true);
-            owner.Activate();
+            // Not when the owner is hidden in the notification area or already closed, for example on Exit: activating it
+            // would show the hidden launcher, or act on a closed window.
+            if (NativeWindow.IsShown(ownerHandle))
+            {
+                owner.Activate();
+            }
         };
+    }
+
+    /// <summary>Shows the app icon in the window's title bar and taskbar entry.</summary>
+    public static void UseApplicationIcon(Window window)
+    {
+        var icon = NativeWindow.LoadApplicationIcon(small: false);
+        if (icon != 0)
+        {
+            window.Closed += (_, _) => NativeWindow.ReleaseApplicationIcon(icon);
+            window.AppWindow.SetIcon(Microsoft.UI.Win32Interop.GetIconIdFromIcon(icon));
+        }
     }
 
     /// <summary>A rectangle of the given pixel size, limited to the work area and centred on the display nearest to the window.</summary>
