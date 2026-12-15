@@ -29,6 +29,9 @@
     <SelfContained>true</SelfContained>
     <PublishSingleFile>true</PublishSingleFile>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <!-- Bundle content (e.g. Assets/QuickActionMenu-256.png) into the exe; AppContext.BaseDirectory is then the
+         extraction folder. The Windows App SDK requires and defaults this; stated here so it is not implicit. -->
+    <IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>
     <EnableMsixTooling>true</EnableMsixTooling>
   </PropertyGroup>
 
