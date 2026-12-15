@@ -16,10 +16,37 @@
     <!-- Unpackaged, self-contained Windows App SDK deployment (spec §4). -->
     <WindowsPackageType>None</WindowsPackageType>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <!-- CsWinRT generates unsafe marshalling code for collections passed across the WinRT ABI (CsWinRT1030), for
+         example the List<ActionDraft> built from drop data; that generated code needs unsafe blocks. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
+  <!-- Release publishes a single compressed QuickActionMenu.exe. The Windows App SDK always self-extracts native
+       libraries for single-file apps (to %TEMP%\.net\QuickActionMenu on first run) and needs MSIX tooling to embed
+       resources.pri; it does not make the app packaged. Applied only when publishing (dotnet publish sets _IsPublishing)
+       so ordinary Release builds, and the test project that references this app, are unaffected. -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Release' and '$(_IsPublishing)' == 'true'">
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <EnableMsixTooling>true</EnableMsixTooling>
+  </PropertyGroup>
+
+  <!-- Ship only the exe: leave debug symbols (this and referenced projects') out of the Release publish folder. -->
+  <Target Name="ExcludeSymbolsFromReleasePublish" AfterTargets="ComputeResolvedFilesToPublishList"
+          Condition="'$(Configuration)' == 'Release' and '$(_IsPublishing)' == 'true'">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Extension)' == '.pdb'" />
+    </ItemGroup>
+  </Target>
+
   <ItemGroup>
-    <PackageReference Include="Microsoft.WindowsAppSDK" />
+    <!-- Large icon for the About window. -->
+    <Content Include="../../assets/app-icon/QuickActionMenu-256.png" Link="Assets/QuickActionMenu-256.png" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" />
   </ItemGroup>
 

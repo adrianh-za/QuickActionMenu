@@ -16,7 +16,8 @@ public enum GridDirection
 }
 
 /// <summary>
-/// Row-major grid selection movement. No wrapping; moving down into an incomplete last row clamps to its last item.
+/// Row-major grid selection movement. Left and Right step through the items in reading order and loop from the last
+/// item to the first and back. Up and Down do not wrap; moving down into an incomplete last row clamps to its last item.
 /// </summary>
 public static class GridNavigator
 {
@@ -50,8 +51,8 @@ public static class GridNavigator
 
         return direction switch
         {
-            GridDirection.Left => column > 0 ? current - 1 : current,
-            GridDirection.Right => column < columns - 1 && current + 1 < itemCount ? current + 1 : current,
+            GridDirection.Left => current > 0 ? current - 1 : itemCount - 1,
+            GridDirection.Right => current + 1 < itemCount ? current + 1 : 0,
             GridDirection.Up => row > 0 ? current - columns : current,
             GridDirection.Down => row < lastRow ? ToIndex(row + 1, column, columns, itemCount) : current,
             GridDirection.PageUp => ToIndex(Math.Max(row - pageRows, 0), column, columns, itemCount),

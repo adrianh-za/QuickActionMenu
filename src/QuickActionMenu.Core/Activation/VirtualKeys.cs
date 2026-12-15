@@ -18,6 +18,7 @@ public static class VirtualKeys
     public const int RightAlt = 0xA5;
     public const int Escape = 0x1B;
     public const int F1 = 0x70;
+    public const int F13 = 0x7C;
     public const int F24 = 0x87;
 
     private static readonly Dictionary<int, string> Names = CreateNames();
@@ -40,6 +41,9 @@ public static class VirtualKeys
     public static bool IsTappableModifier(int key) => key is Shift or Control or Alt or LeftWindows;
 
     public static bool IsFunctionKey(int key) => key is >= F1 and <= F24;
+
+    /// <summary>F13 to F24: function keys without a standard meaning, which keyboards and macro tools emit for custom keys.</summary>
+    public static bool IsExtendedFunctionKey(int key) => key is >= F13 and <= F24;
 
     /// <summary>The modifier flag a key represents, or <see cref="TriggerModifiers.None"/>.</summary>
     public static TriggerModifiers ToModifier(int key) => Normalise(key) switch

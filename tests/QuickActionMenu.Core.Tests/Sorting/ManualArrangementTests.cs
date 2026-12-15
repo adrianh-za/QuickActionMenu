@@ -61,17 +61,6 @@ public sealed class ManualArrangementTests
     }
 
     [Fact]
-    public void Move_DisabledActionsKeepTheirSlots()
-    {
-        var a = Action("A", 0);
-        var hidden = Action("Hidden", 1, enabled: false);
-        var c = Action("C", 2);
-        var catalog = new ActionCatalog([a, hidden, c]);
-        var changed = ManualArrangement.Move(catalog, c.Id, a.Id, placeAfter: false);
-        Assert.Equal(["C", "A", "Hidden"], Arranged(catalog, changed));
-    }
-
-    [Fact]
     public void Move_MovedActionWithCell_ClearsCell()
     {
         var a = Action("A", 0);

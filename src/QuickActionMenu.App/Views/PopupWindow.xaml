@@ -111,13 +111,7 @@
                 AutomationProperties.Name="Actions"
                 IsTabStop="True">
                 <ScrollViewer.ContextFlyout>
-                    <MenuFlyout>
-                        <MenuFlyoutItem Text="Add shortcut" Click="OnAddShortcutClick">
-                            <MenuFlyoutItem.Icon>
-                                <FontIcon Glyph="&#xE710;" />
-                            </MenuFlyoutItem.Icon>
-                        </MenuFlyoutItem>
-                    </MenuFlyout>
+                    <MenuFlyout Opening="OnGridMenuOpening" />
                 </ScrollViewer.ContextFlyout>
                 <ItemsRepeater x:Name="ActionTiles">
                     <ItemsRepeater.Layout>
@@ -134,27 +128,33 @@
                     </ItemsRepeater.Layout>
                     <ItemsRepeater.ItemTemplate>
                         <DataTemplate>
-                            <views:ShortcutTile />
+                            <views:ActionTile />
                         </DataTemplate>
                     </ItemsRepeater.ItemTemplate>
                 </ItemsRepeater>
             </ScrollViewer>
 
-            <Grid Grid.Row="3" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0" Padding="0,12,0,0">
+            <Grid
+                x:Name="Footer"
+                Grid.Row="3"
+                Margin="0,-4,0,-4"
+                BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+                BorderThickness="0,1,0,0"
+                Padding="0,8,0,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap">
+                <TextBlock FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap">
                     <Run Text="↑ ↓ ← →" /><Run Text="  Navigate    " />
                     <Run FontWeight="SemiBold" Text="Enter" /><Run Text="  Open    " />
-                    <Run FontWeight="SemiBold" Text="Esc" /><Run Text="  Close    " />
-                    <Run FontWeight="SemiBold" Text="Ctrl+," /><Run Text="  Settings" />
+                    <Run FontWeight="SemiBold" Text="Esc" /><Run Text="  Close" />
                 </TextBlock>
                 <TextBlock
                     x:Name="TriggerHint"
                     Grid.Column="1"
                     Margin="12,0,0,0"
+                    FontSize="11"
                     Visibility="Collapsed"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}">
                     <Run x:Name="TriggerKeys" FontWeight="SemiBold" /><Run Text="  Show launcher" />

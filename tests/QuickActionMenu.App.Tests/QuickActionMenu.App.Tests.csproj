@@ -5,6 +5,10 @@
     <SupportedOSPlatformVersion>$(QamWindowsMinVersion)</SupportedOSPlatformVersion>
     <Platforms>x64</Platforms>
     <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">win-x64</RuntimeIdentifier>
+    <!-- The referenced app already compiles the Windows App SDK start-up initializer; a second copy in this test exe
+         clashes with it (CS0436), and the tests do not start the WinUI runtime. -->
+    <WindowsAppSdkAutoInitialize>false</WindowsAppSdkAutoInitialize>
+    <WindowsAppSdkUndockedRegFreeWinRTInitialize>false</WindowsAppSdkUndockedRegFreeWinRTInitialize>
   </PropertyGroup>
 
   <ItemGroup>

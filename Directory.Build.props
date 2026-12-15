@@ -20,9 +20,9 @@
 
   <PropertyGroup>
     <Product>Quick Action Menu</Product>
-    <Authors>Adrian</Authors>
-    <Copyright>Copyright (c) 2026 Adrian</Copyright>
-    <VersionPrefix>0.1.0</VersionPrefix>
+    <Authors>AdrianH-ZA</Authors>
+    <Copyright>Copyright (c) 2026 AdrianH-ZA</Copyright>
+    <VersionPrefix>0.3.0</VersionPrefix>
     <NeutralLanguage>en</NeutralLanguage>
   </PropertyGroup>
 

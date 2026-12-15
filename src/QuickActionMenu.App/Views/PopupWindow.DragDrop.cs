@@ -10,10 +10,10 @@ using Windows.Storage;
 
 namespace QuickActionMenu.App.Views;
 
-/// <summary>Drag to rearrange tiles in manual order, and drop files, folders or links to add shortcuts (spec QAM-008).</summary>
+/// <summary>Drag to rearrange tiles in manual order, and drop files, folders or links to add actions (spec QAM-008).</summary>
 public sealed partial class PopupWindow
 {
-    private async void StartTileDrag(ShortcutTile tile, PointerPoint point)
+    private async void StartTileDrag(ActionTile tile, PointerPoint point)
     {
         var index = ActionTiles.GetElementIndex(tile);
         if (_session is not { } session || index < 0 || index >= session.Projection.Items.Length)
@@ -72,7 +72,7 @@ public sealed partial class PopupWindow
             || view.Contains(StandardDataFormats.Uri) || view.Contains(StandardDataFormats.Text))
         {
             args.AcceptedOperation = DataPackageOperation.Link;
-            args.DragUIOverride.Caption = "Add shortcut";
+            args.DragUIOverride.Caption = "Add action";
         }
     }
 
@@ -111,7 +111,7 @@ public sealed partial class PopupWindow
 
         foreach (var draft in drafts)
         {
-            if (!await EditShortcutAsync(null, draft))
+            if (!await EditActionAsync(null, draft))
             {
                 break;
             }
@@ -180,22 +180,26 @@ public sealed partial class PopupWindow
 
     private async Task ReorderAsync(Guid movedId, Guid targetId, bool placeAfter)
     {
-        if (_configuration is not { } configuration)
-        {
-            return;
-        }
-
-        var changed = ManualArrangement.Move(configuration.Catalog, movedId, targetId, placeAfter);
-        if (changed.IsEmpty)
-        {
-            return;
-        }
-
         string? error = null;
+        ConfigurationChangedException? conflict = null;
+        // A second drag can end while the first is still saving; it waits, then moves within the saved order.
+        await _writeGate.WaitAsync();
         try
         {
+            if (_closed || _configuration is not { } configuration)
+            {
+                return;
+            }
+
+            var changed = ManualArrangement.Move(configuration.Catalog, movedId, targetId, placeAfter);
+            if (changed.IsEmpty)
+            {
+                return;
+            }
+
+            var directory = _configurationDirectory;
             var (catalog, revision) = await Task.Run(() =>
-                ConfigurationDocuments.UpdateActionsAsync(_configurationDirectory, configuration, changed, CancellationToken.None));
+                ConfigurationDocuments.UpdateActionsAsync(directory, configuration, changed, CancellationToken.None));
             // Only a change to the actions makes this result stale. A theme save may have replaced the configuration
             // meanwhile; keep its settings and take the saved actions, or the next edit would see actions.json as changed.
             if (_closed || _configuration is not { } current || !current.HasSameActionsAs(configuration) || _session is not { } session)
@@ -208,19 +212,29 @@ public sealed partial class PopupWindow
             var movedIndex = updated.Projection.Items.Select(static item => item.Id).ToList().IndexOf(movedId);
             UpdateSession(updated.WithSelectedIndex(movedIndex));
         }
+        catch (ConfigurationChangedException exception)
+        {
+            conflict = exception;
+        }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
         {
             error = exception is InvalidDataException
                 ? exception.Message
                 : "Could not save the new order. Check that actions.json is writable and try again.";
         }
+        finally
+        {
+            _writeGate.Release();
+        }
 
-        if (error is not null && !_closed)
+        if (conflict is not null)
+        {
+            await ReloadAfterConflictAsync(conflict);
+        }
+        else if (error is not null && !_closed)
         {
             _launchError = error;
             UpdateStatus();
         }
     }
-
-    private void OnAddShortcutClick(object sender, RoutedEventArgs args) => AddShortcut();
 }

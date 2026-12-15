@@ -13,10 +13,9 @@ public sealed class GridNavigatorTests
 
     [Theory]
     [InlineData(4, GridDirection.Left, 3)]
-    [InlineData(3, GridDirection.Left, 3)]
+    [InlineData(3, GridDirection.Left, 2)]
     [InlineData(4, GridDirection.Right, 5)]
-    [InlineData(5, GridDirection.Right, 5)]
-    [InlineData(6, GridDirection.Right, 6)]
+    [InlineData(5, GridDirection.Right, 6)]
     [InlineData(4, GridDirection.Up, 1)]
     [InlineData(1, GridDirection.Up, 1)]
     [InlineData(1, GridDirection.Down, 4)]
@@ -49,6 +48,25 @@ public sealed class GridNavigatorTests
     {
         Assert.Equal(0, GridNavigator.Move(6, GridDirection.PageUp, Count, Columns, pageRows: 5));
         Assert.Equal(2, GridNavigator.Move(5, GridDirection.PageUp, Count, Columns, pageRows: 1));
+    }
+
+    [Fact]
+    public void Move_LeftFromFirstItem_LoopsToLastItem()
+    {
+        Assert.Equal(6, GridNavigator.Move(0, GridDirection.Left, Count, Columns));
+    }
+
+    [Fact]
+    public void Move_RightFromLastItem_LoopsToFirstItem()
+    {
+        Assert.Equal(0, GridNavigator.Move(6, GridDirection.Right, Count, Columns));
+    }
+
+    [Fact]
+    public void Move_LeftOrRightWithSingleItem_StaysOnIt()
+    {
+        Assert.Equal(0, GridNavigator.Move(0, GridDirection.Left, 1, Columns));
+        Assert.Equal(0, GridNavigator.Move(0, GridDirection.Right, 1, Columns));
     }
 
     [Fact]

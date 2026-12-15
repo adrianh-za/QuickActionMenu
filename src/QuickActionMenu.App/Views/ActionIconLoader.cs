@@ -9,7 +9,7 @@ using Windows.Storage.Streams;
 
 namespace QuickActionMenu.App.Views;
 
-internal static class ShortcutIconLoader
+internal static class ActionIconLoader
 {
     internal static async Task<ImageSource?> LoadAsync(
         string directory, string source, int pixelSize, bool custom, bool isFolder = false)
@@ -20,7 +20,7 @@ internal static class ShortcutIconLoader
             var extension = Path.GetExtension(path);
             var isApplication = string.Equals(extension, ".exe", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(extension, ".lnk", StringComparison.OrdinalIgnoreCase);
-            if (!custom && !isFolder && isApplication && await Task.Run(() => ShellIcon.Read(path, pixelSize)) is { } icon)
+            if (!custom && !isFolder && isApplication && await ShellIcon.ReadAsync(path, pixelSize) is { } icon)
             {
                 // Use an image source that owns its pixels so the cached icon can be attached to a tile again.
                 var result = new WriteableBitmap(icon.Width, icon.Height);

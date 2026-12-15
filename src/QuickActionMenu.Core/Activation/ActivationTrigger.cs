@@ -40,16 +40,44 @@ public sealed record ActivationTrigger(TriggerKind Kind, TriggerModifiers Modifi
 
     /// <summary>
     /// Whether the trigger can be registered. Double taps must use Alt, Ctrl, Shift or Win. Chords need a non-modifier key
-    /// with a name, and at least one modifier unless the key is a function key.
+    /// with a name, and must not take over ordinary typing or a well-known shortcut, because a registered trigger swallows
+    /// its keys in every app: keys other than F13 to F24 need Ctrl, Alt or Win (Shift alone still types), and the
+    /// shortcuts in <see cref="IsReserved"/> are refused.
     /// </summary>
     public bool IsValid => Kind switch
     {
         TriggerKind.DoubleTap => Modifiers == TriggerModifiers.None && VirtualKeys.IsTappableModifier(Key),
-        TriggerKind.Chord => !VirtualKeys.IsModifier(Key) && VirtualKeys.GetName(Key) is not null
-            && (Modifiers & ~(TriggerModifiers.Alt | TriggerModifiers.Control | TriggerModifiers.Shift | TriggerModifiers.Windows)) == 0
-            && (Modifiers != TriggerModifiers.None || VirtualKeys.IsFunctionKey(Key)),
+        TriggerKind.Chord => IsWellFormedChord && !IsReserved,
         _ => false,
     };
+
+    /// <summary>
+    /// Whether this chord is well formed but refused because it would take over typing or a shortcut other apps and Windows
+    /// rely on, such as Shift+A, F5, Ctrl+C or Alt+F4. Lets a recorder explain why a pressed shortcut was not accepted.
+    /// </summary>
+    public bool IsReserved => Kind == TriggerKind.Chord && IsWellFormedChord
+        && ((Modifiers & (TriggerModifiers.Control | TriggerModifiers.Alt | TriggerModifiers.Windows)) == 0
+            ? !VirtualKeys.IsExtendedFunctionKey(Key)
+            : ReservedChords.Contains((Modifiers, Key)));
+
+    private bool IsWellFormedChord => !VirtualKeys.IsModifier(Key) && VirtualKeys.GetName(Key) is not null
+        && (Modifiers & ~(TriggerModifiers.Alt | TriggerModifiers.Control | TriggerModifiers.Shift | TriggerModifiers.Windows)) == 0;
+
+    /// <summary>Common editing, window and system shortcuts that a global trigger must not swallow.</summary>
+    private static readonly HashSet<(TriggerModifiers Modifiers, int Key)> ReservedChords =
+    [
+        .. "ACFNOPSTVWXYZ".Select(static letter => (TriggerModifiers.Control, (int)letter)),
+        (TriggerModifiers.Control, 0x09), // Ctrl+Tab
+        (TriggerModifiers.Control | TriggerModifiers.Shift, 0x09), // Ctrl+Shift+Tab
+        (TriggerModifiers.Control, VirtualKeys.Escape), // Ctrl+Esc: Start
+        (TriggerModifiers.Control | TriggerModifiers.Shift, VirtualKeys.Escape), // Task Manager
+        (TriggerModifiers.Control | TriggerModifiers.Alt, 0x2E), // Ctrl+Alt+Delete
+        (TriggerModifiers.Alt, 0x09), // Alt+Tab
+        (TriggerModifiers.Alt | TriggerModifiers.Shift, 0x09), // Alt+Shift+Tab
+        (TriggerModifiers.Alt, VirtualKeys.Escape), // Alt+Esc
+        (TriggerModifiers.Alt, VirtualKeys.F1 + 3), // Alt+F4
+        (TriggerModifiers.Windows, 'L'), // Win+L: lock
+    ];
 
     /// <summary>
     /// Whether the trigger needs a low-level keyboard hook rather than <c>RegisterHotKey</c>: double taps, and chords with

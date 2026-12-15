@@ -12,7 +12,6 @@ public sealed class ActionProjectionTests
         Action("Rider", 1),
         Action("Terminal", 0),
         Action("Docker", 2),
-        Action("Hidden Term", 3, enabled: false),
         Action("Windows Terminal", 4),
         Action("Notepad", 5),
     ]);
@@ -24,7 +23,7 @@ public sealed class ActionProjectionTests
     [InlineData(null)]
     [InlineData("")]
     [InlineData("   ")]
-    public void Project_EmptyOrWhitespaceQuery_ShowsEveryEnabledActionInArrangement(string? query)
+    public void Project_EmptyOrWhitespaceQuery_ShowsEveryActionInArrangement(string? query)
     {
         var result = Project(query);
 
@@ -49,13 +48,6 @@ public sealed class ActionProjectionTests
 
         Assert.True(result.HasNoResults);
         Assert.Empty(result.Items);
-    }
-
-    [Fact]
-    public void Project_DisabledAction_NeverShown()
-    {
-        Assert.DoesNotContain("Hidden Term", Names(Project(null).Items));
-        Assert.DoesNotContain("Hidden Term", Names(Project("hidden").Items));
     }
 
     [Fact]

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using QuickActionMenu.Core.Actions;
 using QuickActionMenu.Core.Activation;
+using QuickActionMenu.Core.Placement;
 using QuickActionMenu.Core.Projection;
 using QuickActionMenu.Core.Sorting;
 
@@ -20,12 +21,37 @@ public sealed class ConfigurationDocumentsTests : IDisposable
 
         foreach (var configuration in results)
         {
-            Assert.Null(configuration.Error);
-            Assert.Empty(configuration.Catalog.Actions);
+            Assert.True(configuration.Error is null, configuration.Error);
+            Assert.Single(configuration.Catalog.Actions);
             Assert.Equal(PopupOptions.Default, configuration.Options);
         }
 
+        Assert.Equal(results[0].Catalog.Actions[0].Id, results[1].Catalog.Actions[0].Id);
         Assert.Equal(2, _directory.GetFiles().Length);
+    }
+
+    [Fact]
+    public async Task LoadAsync_FirstRun_AddsFileExplorerAction()
+    {
+        var configuration = await ConfigurationDocuments.LoadAsync(_directory.FullName, TestContext.Current.CancellationToken);
+
+        Assert.Null(configuration.Error);
+        var action = Assert.Single(configuration.Catalog.Actions);
+        Assert.Equal(ActionType.Application, action.Type);
+        Assert.Equal("File Explorer", action.OriginalName);
+        Assert.Equal(@"%WINDIR%\explorer.exe", action.Target);
+        Assert.NotEqual(Guid.Empty, action.Id);
+    }
+
+    [Fact]
+    public async Task LoadAsync_EmptyActionsFile_StaysEmpty()
+    {
+        await WriteAsync("actions.json", """{"schemaVersion": 2, "actions": []}""");
+
+        var configuration = await ConfigurationDocuments.LoadAsync(_directory.FullName, TestContext.Current.CancellationToken);
+
+        Assert.Null(configuration.Error);
+        Assert.Empty(configuration.Catalog.Actions);
     }
 
     [Fact]
@@ -57,7 +83,6 @@ public sealed class ConfigurationDocumentsTests : IDisposable
         Assert.Null(configuration.Error);
         var action = Assert.Single(configuration.Catalog.Actions);
         Assert.Equal(ActionType.Website, action.Type);
-        Assert.True(action.Enabled);
         Assert.Empty(action.Arguments);
         Assert.Equal(new SortOptions(SortMode.Descending, SortNameSource.Original), configuration.Options.Sort);
         Assert.Equal(FilterVisibility.RevealOnTyping, configuration.Options.FilterVisibility);
@@ -261,7 +286,7 @@ public sealed class ConfigurationDocumentsTests : IDisposable
         const string external = """{"schemaVersion": 1, "grid": {"iconSizeDip": 32}}""";
         await WriteAsync("settings.json", external);
 
-        var error = await Assert.ThrowsAsync<InvalidDataException>(() => ConfigurationDocuments.SaveSettingsAsync(
+        var error = await Assert.ThrowsAsync<ConfigurationChangedException>(() => ConfigurationDocuments.SaveSettingsAsync(
             _directory.FullName, initial with { IconSizeDip = 64 }, cancellationToken));
 
         Assert.Contains("changed on disk", error.Message, StringComparison.Ordinal);
@@ -286,7 +311,7 @@ public sealed class ConfigurationDocumentsTests : IDisposable
     public async Task SaveActionAsync_AddThenEdit_RoundTripsAndRejectsStaleCatalog()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        var initial = await ConfigurationDocuments.LoadAsync(_directory.FullName, cancellationToken);
+        var initial = await LoadEmptyAsync();
         var action = new ActionDefinition
         {
             Id = Guid.NewGuid(),
@@ -300,9 +325,9 @@ public sealed class ConfigurationDocumentsTests : IDisposable
         Assert.Equal(added.Revision, loaded.ActionsRevision);
         Assert.Equal(action, Assert.Single(loaded.Catalog.Actions));
 
-        var edited = action with { DisplayName = "Work shortcut", Enabled = false };
+        var edited = action with { DisplayName = "Work shortcut" };
         await ConfigurationDocuments.SaveActionAsync(_directory.FullName, loaded, edited, cancellationToken);
-        await Assert.ThrowsAsync<InvalidDataException>(() => ConfigurationDocuments.SaveActionAsync(
+        await Assert.ThrowsAsync<ConfigurationChangedException>(() => ConfigurationDocuments.SaveActionAsync(
             _directory.FullName, loaded, action, cancellationToken));
         var reloaded = await ConfigurationDocuments.LoadAsync(_directory.FullName, cancellationToken);
         Assert.Equal(edited, Assert.Single(reloaded.Catalog.Actions));
@@ -355,7 +380,7 @@ public sealed class ConfigurationDocumentsTests : IDisposable
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         var initial = await ConfigurationDocuments.LoadAsync(_directory.FullName, cancellationToken);
-        var chord = ActivationTrigger.Chord(TriggerModifiers.Control, 'A');
+        var chord = ActivationTrigger.Chord(TriggerModifiers.Control, 'K');
 
         var revision = await ConfigurationDocuments.SaveSettingsAsync(_directory.FullName, initial with { Trigger = chord }, cancellationToken);
         var loaded = await ConfigurationDocuments.LoadAsync(_directory.FullName, cancellationToken);
@@ -366,11 +391,78 @@ public sealed class ConfigurationDocumentsTests : IDisposable
         Assert.Null((await ConfigurationDocuments.LoadAsync(_directory.FullName, cancellationToken)).Trigger);
     }
 
+    [Theory]
+    [InlineData(250, 250)]
+    [InlineData(-50, 100)]
+    [InlineData(0, 100)]
+    [InlineData(99_999, 1000)]
+    public async Task LoadAsync_DoubleTapInterval_ClampsToAllowedRange(int configured, int expected)
+    {
+        await WriteAsync("settings.json", $$"""{ "schemaVersion": 1, "activation": { "doubleTapIntervalMs": {{configured}} } }""");
+
+        var configuration = await ConfigurationDocuments.LoadAsync(_directory.FullName, TestContext.Current.CancellationToken);
+
+        Assert.Null(configuration.Error);
+        Assert.Equal(TimeSpan.FromMilliseconds(expected), configuration.DoubleTapInterval);
+    }
+
+    [Fact]
+    public async Task SaveSettingsAsync_DoubleTapInterval_RoundTrips()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var initial = await ConfigurationDocuments.LoadAsync(_directory.FullName, cancellationToken);
+
+        await ConfigurationDocuments.SaveSettingsAsync(_directory.FullName,
+            initial with { DoubleTapInterval = TimeSpan.FromMilliseconds(450) }, cancellationToken);
+
+        Assert.Equal(TimeSpan.FromMilliseconds(450),
+            (await ConfigurationDocuments.LoadAsync(_directory.FullName, cancellationToken)).DoubleTapInterval);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(99)]
+    [InlineData(1001)]
+    public async Task SaveSettingsAsync_DoubleTapIntervalOutOfRange_Throws(int milliseconds)
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var initial = await ConfigurationDocuments.LoadAsync(_directory.FullName, cancellationToken);
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => ConfigurationDocuments.SaveSettingsAsync(_directory.FullName,
+            initial with { DoubleTapInterval = TimeSpan.FromMilliseconds(milliseconds) }, cancellationToken));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("""{ "schemaVersion": 1 }""")]
+    public async Task LoadAsync_StarterOrEmptySettings_MatchBuiltInDefaults(string? settings)
+    {
+        if (settings is not null)
+        {
+            await WriteAsync("settings.json", settings);
+        }
+
+        var configuration = await ConfigurationDocuments.LoadAsync(_directory.FullName, TestContext.Current.CancellationToken);
+        var defaults = PopupConfiguration.Default;
+
+        Assert.Null(configuration.Error);
+        Assert.Equal(defaults.Options, configuration.Options);
+        Assert.Equal(defaults.IconSizeDip, configuration.IconSizeDip);
+        Assert.Equal(defaults.Theme, configuration.Theme);
+        Assert.Equal(defaults.Trigger, configuration.Trigger);
+        Assert.Equal(defaults.DoubleTapInterval, configuration.DoubleTapInterval);
+        Assert.Equal(defaults.Placement, configuration.Placement);
+        Assert.Equal(defaults.AlwaysOnTop, configuration.AlwaysOnTop);
+        Assert.Equal(defaults.ShowFooter, configuration.ShowFooter);
+        Assert.Equal(defaults.MinimiseAfterLaunch, configuration.MinimiseAfterLaunch);
+        Assert.Equal(defaults.StartWithWindows, configuration.StartWithWindows);
+    }
+
     [Fact]
     public async Task UpdateActionsAsync_Reorder_PersistsManualOrderOnly()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        var configuration = await ConfigurationDocuments.LoadAsync(_directory.FullName, cancellationToken);
+        var configuration = await LoadEmptyAsync();
         foreach (var name in new[] { "A", "B", "C" })
         {
             var action = new ActionDefinition
@@ -388,11 +480,201 @@ public sealed class ConfigurationDocumentsTests : IDisposable
 
         Assert.Equal(updated.Revision, reloaded.ActionsRevision);
         Assert.Equal(["C", "A", "B"], reloaded.Catalog.Actions.OrderBy(static a => a.ManualOrder).Select(static a => a.OriginalName));
-        await Assert.ThrowsAsync<InvalidDataException>(() => ConfigurationDocuments.UpdateActionsAsync(
+        await Assert.ThrowsAsync<ConfigurationChangedException>(() => ConfigurationDocuments.UpdateActionsAsync(
             _directory.FullName, configuration, changed, cancellationToken));
     }
 
+    [Fact]
+    public async Task LoadAsync_StarterSettings_DefaultWindowAndStartupOptions()
+    {
+        var configuration = await ConfigurationDocuments.LoadAsync(_directory.FullName, TestContext.Current.CancellationToken);
+
+        Assert.Equal(PlacementOptions.Default, configuration.Placement);
+        Assert.Equal(MonitorPreference.Primary, configuration.Placement.Monitor);
+        Assert.Equal(PositionPreference.Center, configuration.Placement.Position);
+        Assert.True(configuration.AlwaysOnTop);
+        Assert.True(configuration.ShowFooter);
+        Assert.True(configuration.MinimiseAfterLaunch);
+        Assert.True(configuration.StartWithWindows);
+    }
+
+    [Fact]
+    public async Task LoadAsync_SettingsWithoutWindowSection_UseDefaults()
+    {
+        await WriteAsync("settings.json", """{"schemaVersion": 1}""");
+
+        var configuration = await ConfigurationDocuments.LoadAsync(_directory.FullName, TestContext.Current.CancellationToken);
+
+        Assert.Null(configuration.Error);
+        Assert.Equal(PlacementOptions.Default, configuration.Placement);
+        Assert.True(configuration.AlwaysOnTop);
+        Assert.True(configuration.StartWithWindows);
+    }
+
+    [Fact]
+    public async Task SaveSettingsAsync_WindowAndStartupOptions_RoundTrip()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var initial = await ConfigurationDocuments.LoadAsync(_directory.FullName, cancellationToken);
+        var draft = initial with
+        {
+            Placement = new PlacementOptions(MonitorPreference.Last, PositionPreference.Last),
+            AlwaysOnTop = false,
+            ShowFooter = false,
+            MinimiseAfterLaunch = false,
+            StartWithWindows = false,
+        };
+
+        await ConfigurationDocuments.SaveSettingsAsync(_directory.FullName, draft, cancellationToken);
+        var loaded = await ConfigurationDocuments.LoadAsync(_directory.FullName, cancellationToken);
+
+        Assert.Equal(draft.Placement, loaded.Placement);
+        Assert.False(loaded.AlwaysOnTop);
+        Assert.False(loaded.ShowFooter);
+        Assert.False(loaded.MinimiseAfterLaunch);
+        Assert.False(loaded.StartWithWindows);
+        using var settings = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(_directory.FullName, "settings.json"), cancellationToken));
+        Assert.Equal("last", settings.RootElement.GetProperty("window").GetProperty("monitor").GetString());
+        Assert.Equal("last", settings.RootElement.GetProperty("window").GetProperty("position").GetString());
+    }
+
+    [Fact]
+    public async Task SaveSettingsAsync_ExistingSettings_CreatesOneBackupPerDay()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var configuration = await ConfigurationDocuments.LoadAsync(_directory.FullName, cancellationToken);
+        var original = await File.ReadAllTextAsync(Path.Combine(_directory.FullName, "settings.json"), cancellationToken);
+
+        var revision = await ConfigurationDocuments.SaveSettingsAsync(_directory.FullName, configuration with { IconSizeDip = 32 }, cancellationToken);
+        await ConfigurationDocuments.SaveSettingsAsync(_directory.FullName,
+            configuration with { IconSizeDip = 64, SettingsRevision = revision }, cancellationToken);
+
+        var backup = Assert.Single(ConfigurationBackups.List(_directory.FullName, "settings.json"));
+        Assert.Equal(original, await File.ReadAllTextAsync(backup, cancellationToken));
+    }
+
+    [Fact]
+    public async Task DeleteActionAsync_ExistingAction_RemovesOnlyThatEntry()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var configuration = await LoadEmptyAsync();
+        foreach (var name in new[] { "A", "B", "C" })
+        {
+            var action = new ActionDefinition { Id = Guid.NewGuid(), Type = ActionType.File, OriginalName = name, Target = name + ".txt" };
+            var saved = await ConfigurationDocuments.SaveActionAsync(_directory.FullName, configuration, action, cancellationToken);
+            configuration = configuration with { Catalog = saved.Catalog, ActionsRevision = saved.Revision };
+        }
+
+        var deleted = await ConfigurationDocuments.DeleteActionAsync(
+            _directory.FullName, configuration, configuration.Catalog.Actions[1].Id, cancellationToken);
+        var reloaded = await ConfigurationDocuments.LoadAsync(_directory.FullName, cancellationToken);
+
+        Assert.Equal(deleted.Revision, reloaded.ActionsRevision);
+        Assert.Equal(["A", "C"], reloaded.Catalog.Actions.Select(static action => action.OriginalName));
+        await Assert.ThrowsAsync<ConfigurationChangedException>(() => ConfigurationDocuments.DeleteActionAsync(
+            _directory.FullName, configuration, configuration.Catalog.Actions[0].Id, cancellationToken));
+    }
+
+    [Fact]
+    public async Task DeleteActionAsync_UnknownAction_Throws()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var configuration = await ConfigurationDocuments.LoadAsync(_directory.FullName, cancellationToken);
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => ConfigurationDocuments.DeleteActionAsync(
+            _directory.FullName, configuration, Guid.NewGuid(), cancellationToken));
+    }
+
+    [Fact]
+    public async Task SaveActionAsync_DocumentWithRetiredEnabledFlag_ShowsActionAndDropsFlag()
+    {
+        await WriteAsync("actions.json", """
+            {
+              "schemaVersion": 2,
+              "actions": [{
+                "id": "9faa2bee-48ea-4ccc-bf43-ecb4f5985dee",
+                "type": "website",
+                "originalName": "Example",
+                "target": "https://example.com/",
+                "enabled": false
+              }]
+            }
+            """);
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var configuration = await ConfigurationDocuments.LoadAsync(_directory.FullName, cancellationToken);
+        var action = Assert.Single(configuration.Catalog.Actions);
+
+        await ConfigurationDocuments.SaveActionAsync(_directory.FullName, configuration, action with { DisplayName = "Renamed" }, cancellationToken);
+
+        var json = await File.ReadAllTextAsync(Path.Combine(_directory.FullName, "actions.json"), cancellationToken);
+        Assert.DoesNotContain("enabled", json, StringComparison.Ordinal);
+        Assert.Contains("Renamed", json, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task LoadAsync_SameMemberInDifferentCase_ReportsError()
+    {
+        await WriteAsync("actions.json", """{"schemaVersion": 2, "actions": [], "Actions": []}""");
+
+        var configuration = await ConfigurationDocuments.LoadAsync(_directory.FullName, TestContext.Current.CancellationToken);
+
+        Assert.StartsWith("actions.json:", configuration.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task SaveSettingsAsync_UnknownMemberRepeatedInDifferentCase_ThrowsInvalidData()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        await WriteAsync("settings.json", """{"schemaVersion": 1, "window": {"note": 1, "NOTE": 2}}""");
+        var configuration = await ConfigurationDocuments.LoadAsync(_directory.FullName, cancellationToken);
+        Assert.Null(configuration.Error);
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => ConfigurationDocuments.SaveSettingsAsync(
+            _directory.FullName, configuration with { IconSizeDip = 32 }, cancellationToken));
+    }
+
+    [Fact]
+    public async Task HasChangedOnDiskAsync_UntilExternalEdit_IsFalseThenTrue()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var configuration = await ConfigurationDocuments.LoadAsync(_directory.FullName, cancellationToken);
+
+        Assert.False(await ConfigurationDocuments.HasChangedOnDiskAsync(_directory.FullName, configuration, cancellationToken));
+        await WriteAsync("settings.json", """{"schemaVersion": 1}""");
+        Assert.True(await ConfigurationDocuments.HasChangedOnDiskAsync(_directory.FullName, configuration, cancellationToken));
+    }
+
+    [Fact]
+    public async Task LoadAsync_MissingCustomFolder_ReportsErrorWithoutCreatingIt()
+    {
+        var custom = Path.Combine(_directory.FullName, "synced");
+        var local = Path.Combine(_directory.FullName, "local");
+
+        var configuration = await ConfigurationDocuments.LoadAsync(custom, local, TestContext.Current.CancellationToken);
+
+        Assert.NotNull(configuration.Error);
+        Assert.False(Directory.Exists(custom));
+    }
+
+    [Fact]
+    public async Task LoadAsync_MissingLocalFolder_CreatesStarterDocuments()
+    {
+        var local = Path.Combine(_directory.FullName, "local");
+
+        var configuration = await ConfigurationDocuments.LoadAsync(local, local, TestContext.Current.CancellationToken);
+
+        Assert.Null(configuration.Error);
+        Assert.True(File.Exists(Path.Combine(local, "actions.json")));
+    }
+
     public void Dispose() => _directory.Delete(recursive: true);
+
+    /// <summary>Loads a configuration with no actions, instead of the starter action created on first run.</summary>
+    private async Task<PopupConfiguration> LoadEmptyAsync()
+    {
+        await WriteAsync("actions.json", """{"schemaVersion": 2, "actions": []}""");
+        return await ConfigurationDocuments.LoadAsync(_directory.FullName, TestContext.Current.CancellationToken);
+    }
 
     private Task WriteAsync(string name, string json) =>
         File.WriteAllTextAsync(Path.Combine(_directory.FullName, name), json, TestContext.Current.CancellationToken);

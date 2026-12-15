@@ -11,7 +11,6 @@ internal static class TestData
         string originalName,
         int manualOrder = 0,
         string? displayName = null,
-        bool enabled = true,
         Guid? id = null) =>
         new()
         {
@@ -20,7 +19,6 @@ internal static class TestData
             OriginalName = originalName,
             DisplayName = displayName,
             Target = $@"C:\Apps\{originalName}.exe",
-            Enabled = enabled,
             ManualOrder = manualOrder,
         };
 

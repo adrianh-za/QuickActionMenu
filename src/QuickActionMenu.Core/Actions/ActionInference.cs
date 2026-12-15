@@ -30,6 +30,21 @@ public static class ActionInference
         return new ActionDraft(type, text, InferName(type, text));
     }
 
+    /// <summary>
+    /// Cleans a pasted path or address: trims white space and removes one pair of surrounding double quotes, as added by
+    /// Explorer's "Copy as path" or a command line. A target is a single path, never a command line, so the quotes are
+    /// not part of it; arguments have their own field. Text with further quotes inside, such as a pasted command line, is
+    /// only trimmed.
+    /// </summary>
+    public static string NormalizeTarget(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var trimmed = text.Trim();
+        return trimmed.Length >= 2 && trimmed[0] == '"' && trimmed.IndexOf('"', 1) == trimmed.Length - 1
+            ? trimmed[1..^1].Trim()
+            : trimmed;
+    }
+
     /// <summary>The file-based type implied by an extension: .exe application, .lnk shortcut, otherwise file.</summary>
     public static ActionType TypeFromExtension(string path) => Extension(path).ToUpperInvariant() switch
     {

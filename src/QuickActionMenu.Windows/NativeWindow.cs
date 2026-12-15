@@ -67,11 +67,17 @@ public static class NativeWindow
     /// </summary>
     public static void AllowAnyProcessToTakeForeground() => _ = AllowSetForegroundWindow(-1); // ASFW_ANY
 
+    /// <summary>Pixels per device-independent pixel for the window's display.</summary>
+    public static double GetScale(nint window) => GetDpiForWindow(window) is var dpi and > 0 ? dpi / 96.0 : 1;
+
     /// <summary>Makes <paramref name="window"/> an owned window that stays above its owner.</summary>
     public static void SetOwner(nint window, nint owner) => _ = SetWindowLongPtr(window, OwnerIndex, owner);
 
     /// <summary>Enables or disables mouse and keyboard input to a window, as a modal dialog does to its owner.</summary>
     public static void SetEnabled(nint window, bool enabled) => _ = EnableWindow(window, enabled);
+
+    /// <summary>Whether the window still exists and is shown; false once it is hidden, closing or destroyed.</summary>
+    public static bool IsShown(nint window) => IsWindowVisible(window);
 
     /// <summary>
     /// Removes the classic window frame that a borderless WinUI window keeps (its <c>WS_DLGFRAME</c> draws a three-pixel
@@ -96,6 +102,10 @@ public static class NativeWindow
     [DllImport("user32.dll", ExactSpelling = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool IsIconic(nint window);
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsWindowVisible(nint window);
 
     [DllImport("user32.dll", ExactSpelling = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -152,6 +162,9 @@ public static class NativeWindow
     [DllImport("user32.dll", ExactSpelling = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool AllowSetForegroundWindow(int processId);
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    private static extern uint GetDpiForWindow(nint window);
 
     [DllImport("dwmapi.dll", ExactSpelling = true)]
     private static extern int DwmSetWindowAttribute(nint window, uint attribute, ref int value, uint size);

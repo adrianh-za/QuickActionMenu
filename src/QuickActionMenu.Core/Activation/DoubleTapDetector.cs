@@ -11,6 +11,15 @@ public sealed class DoubleTapDetector
     /// <summary>Proposed initial double-tap interval (spec QAM-002).</summary>
     public static readonly TimeSpan DefaultInterval = TimeSpan.FromMilliseconds(300);
 
+    /// <summary>Shortest allowed interval: below it a deliberate double tap is hard to make.</summary>
+    public static readonly TimeSpan MinimumInterval = TimeSpan.FromMilliseconds(100);
+
+    /// <summary>
+    /// Longest allowed interval: beyond it two separate presses count as a double tap, and Win+Win holds back the Start
+    /// menu for too long.
+    /// </summary>
+    public static readonly TimeSpan MaximumInterval = TimeSpan.FromMilliseconds(1000);
+
     private readonly TimeProvider _time;
     private State _state;
     private long _since;
@@ -20,8 +29,16 @@ public sealed class DoubleTapDetector
         ArgumentNullException.ThrowIfNull(time);
         Key = VirtualKeys.Normalise(key);
         _time = time;
-        Interval = interval ?? DefaultInterval;
+        var value = interval ?? DefaultInterval;
+        ArgumentOutOfRangeException.ThrowIfLessThan(value, MinimumInterval, nameof(interval));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(value, MaximumInterval, nameof(interval));
+        Interval = value;
     }
+
+    /// <summary>Limits a configured interval to the allowed range.</summary>
+    public static TimeSpan ClampInterval(TimeSpan interval) => interval < MinimumInterval
+        ? MinimumInterval
+        : interval > MaximumInterval ? MaximumInterval : interval;
 
     /// <summary>The generic key being watched.</summary>
     public int Key { get; }

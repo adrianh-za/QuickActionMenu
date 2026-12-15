@@ -22,10 +22,22 @@ public sealed class TriggerRecorder
         ];
     }
 
+    /// <summary>
+    /// The last complete chord that was refused because it would take over typing or a well-known shortcut (see
+    /// <see cref="ActivationTrigger.IsReserved"/>), so the caller can say why nothing was recorded; cleared by the next
+    /// key press.
+    /// </summary>
+    public ActivationTrigger? Rejected { get; private set; }
+
     /// <summary>Processes a key event and returns the recorded trigger once complete, otherwise <see langword="null"/>.</summary>
     public ActivationTrigger? Process(int key, bool isDown)
     {
         ActivationTrigger? result = null;
+        if (isDown)
+        {
+            Rejected = null;
+        }
+
         foreach (var tap in _taps)
         {
             if (tap.Process(key, isDown) && _held == TriggerModifiers.None)
@@ -48,6 +60,7 @@ public sealed class TriggerRecorder
         {
             var chord = ActivationTrigger.Chord(_held, VirtualKeys.Normalise(key));
             result = chord.IsValid ? chord : null;
+            Rejected = chord.IsReserved ? chord : null;
         }
 
         if (result is not null)
@@ -60,6 +73,7 @@ public sealed class TriggerRecorder
 
     public void Reset()
     {
+        Rejected = null;
         _held = TriggerModifiers.None;
         Array.ForEach(_taps, static tap => tap.Reset());
     }

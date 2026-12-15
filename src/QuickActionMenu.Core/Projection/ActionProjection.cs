@@ -28,8 +28,7 @@ public static class ActionProjection
     /// </summary>
     /// <remarks>
     /// <list type="bullet">
-    /// <item>Disabled actions are never shown.</item>
-    /// <item>Empty or whitespace query: every enabled action in its configured arrangement.</item>
+    /// <item>Empty or whitespace query: every action in its configured arrangement.</item>
     /// <item>
     /// Otherwise: matching actions ranked by match, then configured order. Distinct actions are never deduplicated.
     /// </item>
@@ -41,7 +40,7 @@ public static class ActionProjection
         ArgumentNullException.ThrowIfNull(options);
 
         var isFiltering = options.IsFilterEnabled && !string.IsNullOrWhiteSpace(query);
-        var arranged = catalog.Actions.Where(static a => a.Enabled).Order(ActionOrdering.CreateComparer(options.Sort));
+        var arranged = catalog.Actions.Order(ActionOrdering.CreateComparer(options.Sort));
         if (!isFiltering)
         {
             return new ActionProjectionResult(false, [.. arranged]);

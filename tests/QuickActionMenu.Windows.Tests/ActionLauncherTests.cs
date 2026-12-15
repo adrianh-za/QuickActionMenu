@@ -49,6 +49,31 @@ public sealed class ActionLauncherTests : IDisposable
     }
 
     [Theory]
+    [InlineData(ActionType.Application, "missing.exe")]
+    [InlineData(ActionType.Shortcut, "missing.lnk")]
+    [InlineData(ActionType.File, "missing.txt")]
+    [InlineData(ActionType.Folder, "missing")]
+    public void IsTargetMissing_DeletedLocalTarget_ReturnsTrue(ActionType type, string target)
+    {
+        Assert.True(ActionLauncher.IsTargetMissing(MakeAction(type, target), _directory.FullName));
+    }
+
+    [Theory]
+    [InlineData(ActionType.Application, "present.exe")]
+    [InlineData(ActionType.Shortcut, "present.lnk")]
+    [InlineData(ActionType.File, "present.exe")]
+    [InlineData(ActionType.Folder, ".")]
+    [InlineData(ActionType.Website, "https://example.com")]
+    [InlineData(ActionType.Uri, "mailto:example@example.com")]
+    public void IsTargetMissing_AvailableOrNonFileTarget_ReturnsFalse(ActionType type, string target)
+    {
+        File.WriteAllText(Path.Combine(_directory.FullName, "present.exe"), string.Empty);
+        File.WriteAllText(Path.Combine(_directory.FullName, "present.lnk"), string.Empty);
+
+        Assert.False(ActionLauncher.IsTargetMissing(MakeAction(type, target), _directory.FullName));
+    }
+
+    [Theory]
     [InlineData(ActionType.Website, "file:///C:/example")]
     [InlineData(ActionType.Uri, "C:\\example")]
     [InlineData(ActionType.Application, "missing.exe")]

@@ -1,7 +1,7 @@
 # Quick Action Menu (QAM)
 
 **Living functional and technical specification**  
-**Version:** 0.2.0 · **Date:** 14 December 2026 · **Status:** Draft  
+**Date:** 15 December 2026 · **Status:** Draft  
 **Tagline:** Anything, a shortcut away.
 
 ## 1. Purpose and scope
@@ -44,7 +44,7 @@ The menu should appear instantly, stay out of the way when not needed, and suppo
 
 - Stay hidden until activated; show above ordinary application windows without minimising them. Reuse a pre-initialised window and in-memory action metadata; display immediately with available icons or fixed-size placeholders, without waiting for icon I/O or decoding.
 - Open from any configured global trigger or the tray icon.
-- Display manually configured action icons in a single free-flowing grid (groups were withdrawn in 0.3.0; see QAM-017).
+- Display manually configured action icons in a single free-flowing grid (groups were withdrawn; see QAM-017).
 - Execute an action with a single click or Enter; close the popup after selection.
 - Escape cancels immediately without executing anything.
 - Repeat the activation trigger to toggle the popup closed (proposed configurable behaviour).
@@ -60,7 +60,7 @@ The menu should appear instantly, stay out of the way when not needed, and suppo
   *Implementation deviation (Agreed, December 2026):* the starter configuration preselects Alt → Alt; the user can clear or change it in Settings. See ImplementationPlan.md, "Decisions made during implementation".
 - Multiple independently enabled triggers may coexist.
 - Support conventional key combinations, single keys, double-tap sequences, mouse buttons (left/right/middle/X1/X2), double mouse clicks, combinations of modifiers and mouse buttons, and press-and-hold gestures.
-- Examples: Ctrl+Alt+Space, F12, Alt → Alt, Ctrl → Ctrl, Win → Win, Tab → Tab, Mouse 4, double middle click, Ctrl+Mouse 5.
+- Examples: Ctrl+Alt+Space, F13, Alt → Alt, Ctrl → Ctrl, Win → Win, Tab → Tab, Mouse 4, double middle click, Ctrl+Mouse 5.
 - Distinguish left/right Ctrl, Alt, Shift and Win when requested; allow either side.
 - Configurable double-tap interval and hold duration; proposed initial values 300 ms and 500 ms respectively, not activation defaults.
 - Record a trigger directly from input, display a readable representation, test it before saving, enable/disable/delete it, and warn about duplicate/conflicting/reserved inputs.
@@ -93,6 +93,8 @@ The menu should appear instantly, stay out of the way when not needed, and suppo
 - Respect monitor work area and taskbar; clamp to available bounds.
 - Recalculate when display topology, work area or DPI changes; fall back to primary monitor when a remembered display is absent.
 - Positioning preferences may be machine-specific.
+- **Implemented:** two settings in the App tab. *Open on* is the main display (default) or the display the launcher was last on; *Position* is the centre of that display (default) or the last position. The last size is always kept. A last position is used only on the display it was recorded on, and only when the whole window still fits in that display's work area (so with *Open on* the main display, a launcher last closed on another display opens centred on the main display); otherwise the window is centred on that display, or on the main display when the remembered display is disconnected. Position and size are remembered per PC in the local `window-state.json`, never in a synchronised folder.
+- **Always on top** (default on) keeps the launcher above other windows.
 
 ### QAM-005 — Action types (Agreed)
 
@@ -118,8 +120,9 @@ The menu should appear instantly, stay out of the way when not needed, and suppo
 ### QAM-006 — Action properties (Agreed)
 
 - Stable internal ID; original name; editable custom display name (effective name falls back to original).
-- Type, target, arguments, working directory, launch options, default/custom icon, enabled state.
-- Add, edit, duplicate, delete, disable/enable and test actions; right-click context menu for management (proposed).
+- Type, target, arguments, working directory, launch options, default/custom icon. The per-action enabled state was withdrawn: every action is shown; delete an action to remove it. An `enabled` member written by earlier builds is ignored and removed on the next save.
+- Add, edit, duplicate, delete and test actions; right-click a tile for Open, Properties and Delete (delete asks for confirmation and never deletes the target).
+- The UI uses the term **action** throughout (Add action, Action properties); "shortcut" means only a Windows `.lnk` target or a keyboard shortcut.
 - Restore original name independently; restore the target icon by selecting Use default icon in Shortcut properties.
 - Validate target and arguments as far as possible without running them; show unavailable targets without deleting them.
 - Optional machine-specific target overrides for differently installed software.
@@ -137,7 +140,7 @@ The menu should appear instantly, stay out of the way when not needed, and suppo
 - Default mode with startup refresh enabled: display cached icon first, asynchronously extract latest target icon once per QAM startup, replace on success; retain old icon on failure. Default mode with refresh disabled and custom mode: use cached PNG unchanged if valid. Missing/corrupt cache: regenerate from configured source; fallback if unavailable.
 - Changing default target, selecting default mode or explicitly selecting a new custom source regenerates the affected icon. Merely opening properties does not regenerate it. Manual replacement is respected until an explicit source/mode change, cache recovery or enabled default-mode startup refresh. Uncheck startup refresh to preserve a manually replaced default PNG across restarts.
 - Watch `icon-cache/` for external edits, debounce and reload only affected images asynchronously. Preserve the last good in-memory icon on invalid/incomplete edits. Avoid self-write event loops and stale worker results.
-- No standalone **Refresh icon**, **Refresh all icons**, periodic source validation, expiration, eviction or cache management limits. The nested startup checkbox replaces those controls.
+- **Refresh icon** in Action properties reads the default icon from the target again (and drops its cached PNG on save); **Refresh all default icons** in Settings does the same for every default-icon action. No periodic source validation, expiration, eviction or cache management limits.
 - Optimise imported images to PNG, normally at up to 256 physical pixels per dimension (higher if DPI requires); preserve aspect ratio and alpha, centre non-square images and avoid upscaling sources during generation.
 - Use readable, stable filenames with an action GUID suffix (proposed: sanitized initial display name plus full GUID); renaming an action does not rename its cache file. Persist the relative cache filename or derive it from stable metadata. Remove unused per-action file on deletion without deleting shared custom assets still referenced.
 
@@ -177,7 +180,8 @@ The menu should appear instantly, stay out of the way when not needed, and suppo
 - Backspace edits query; Ctrl+A selects filter text; Tab moves focus between accessible controls.
 - Highlight current selection and keep it in the scroll viewport.
 - Work with filter disabled; mouse hover and click coexist with keyboard selection.
-- Proposed: no wrapping by default; skip disabled items/empty cells; clamp selection in incomplete last row; Home/End and Page Up/Down optional.
+- Left and Right step through the items in reading order and loop from the last item to the first and back; Up and Down do not wrap. Skip empty cells; clamp selection in incomplete last row; Home/End and Page Up/Down optional.
+- Typing a character while the launcher has focus anywhere outside a text field (including after clicking its background) adds it to the filter.
 - Respect IME composition, AltGr, keyboard layout and text editing; proposed Shift+Left/Right retain text selection, Ctrl+Left/Right retain word navigation.
 - Provide accessible names, focus indication, screen reader support and high-contrast/reduced-motion fallback.
 
@@ -189,6 +193,7 @@ The menu should appear instantly, stay out of the way when not needed, and suppo
 - Optional portable mode alongside executable, if writable.
 - Local bootstrap file remembers selected directory; no hard-coded cloud provider integration.
 - Move/copy an existing configuration to a new location with validation, confirmation and rollback on failure.
+- **Implemented:** Settings › App › Configuration files shows the folder and offers Open folder, Change folder… and Use default. Changing copies `actions.json` and `settings.json` into the new folder (when it already has them, the user chooses Replace with current, backing up the replaced files, or Use existing), then writes `bootstrap.json` in the local folder; choosing the local folder again removes it. The launcher reloads from the new folder.
 - Custom icon source assets and the accessible `icon-cache/` folder reside in the selected configuration root and may be cloud-synchronised. Logs and machine-specific settings remain local.
 
 ### QAM-013 — Multi-machine configuration and sync (Agreed/Proposed)
@@ -201,11 +206,13 @@ The menu should appear instantly, stay out of the way when not needed, and suppo
 - Detect concurrent edits and never silently overwrite them. Cloud storage is eventually consistent, not a distributed locking service; full conflict avoidance cannot be guaranteed.
 - If cloud/network folder unavailable, use local last-known-good snapshot and notify user; do not silently initialise a new empty configuration or overwrite remote files on reconnect.
 - Import/export JSON and assets; validate before applying. Never auto-execute imported actions.
+- **Implemented:** Export writes `actions.json` and `settings.json` to a `.zip`. Import extracts only those two names, loads them in a staging folder to validate, backs up the current files and then replaces them. Icon assets are not yet included.
 - Warn about newly imported or externally changed executable/script/command targets before first execution (proposed security safeguard).
 
 ### QAM-014 — Settings window (Agreed/Proposed)
 
 - Separate window with General, Activation, Appearance/Grid, Position, Actions, Sorting, Filter/Navigation, Storage, Advanced and About sections.
+- **Implemented:** two tabs. **Grid:** icon size, keyboard hints footer, sort order and name, filter box and fuzzy matching, minimise after running an action, refresh all default icons. **App:** theme, global shortcut, window placement and always on top, start with Windows, configuration folder, backups, import and export. About is a separate window from the gear and tray menus with version, links to GitHub releases, source and issues.
 - Live preview for appearance and layout, trigger recorder, action editor, icon picker, configuration folder selector.
 - Validate inputs; apply changes without restarting; support Apply/Cancel or immediate settings with explicit undo policy (proposed: draft + Apply/Cancel).
 - Reset individual settings categories without deleting actions; destructive reset requires confirmation.
@@ -216,6 +223,7 @@ The menu should appear instantly, stay out of the way when not needed, and suppo
 - Persistent notification-area icon while background process runs.
 - Left-click toggles popup; right-click opens context menu.
 - Context menu: Open Quick Action Menu, Settings, Manage actions, Pause/Resume triggers, Start with Windows (checked state), Open configuration folder, About, Exit.
+- **Implemented:** Open Quick Action Menu (bold default), Add action, Settings, About, Exit. The native menu follows the app's light or dark theme ([ADR 0004](decisions/0004-themed-tray-menu.md)).
 - Closing popup/settings leaves process running; explicit Exit unregisters hotkeys, hooks, watchers, IPC and disposes tray resources.
 - Restore tray icon after Explorer restarts; avoid duplicate icons.
 - No permanent taskbar entry for background utility.
@@ -224,6 +232,7 @@ The menu should appear instantly, stay out of the way when not needed, and suppo
 
 - User-selectable Start with Windows, per computer/current user.
 - Start silently at sign-in; no popup, settings dialog or splash screen during automatic startup.
+- **Implemented:** setting `startup.startWithWindows`, default on. The `Run` value starts `QuickActionMenu.exe --background`, which creates the tray icon and global trigger without showing the launcher (it is shown anyway if neither is available). Release builds bring the `Run` value in step with the setting at every start, refreshing a stale path; Debug builds only change it when the setting is changed.
 - Optional startup delay (proposed; cancellable).
 - Prevent duplicate running instances within the same interactive user session.
 - Normal startup and operation require no administrator privileges.
@@ -231,7 +240,7 @@ The menu should appear instantly, stay out of the way when not needed, and suppo
 
 ### QAM-017 — Groups and tabs (Withdrawn)
 
-- Withdrawn in 0.3.0. All actions appear in one searchable grid; there are no groups, tabs, group shortcuts or search scopes.
+- Withdrawn. All actions appear in one searchable grid; there are no groups, tabs, group shortcuts or search scopes.
 - Configurations written by earlier builds load unchanged: `groups` and `groupId` in `actions.json`, and the `groups` and `filter.searchAllGroups` settings, are ignored and dropped the next time the document is saved.
 
 ## 4. Technical architecture (Proposed)
@@ -389,7 +398,7 @@ Use cancellation tokens for I/O, bounded work queues and immutable configuration
 - Use `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` for unpackaged startup, value `QuickActionMenu`, quoted full executable path and `--background`. Delete only owned value on disable. Respect Windows startup management; check stale paths after upgrades.
 - Packaged distribution, if later chosen, uses supported packaged startup mechanism instead of assuming registry behaviour.
 - Per-user/per-session named mutex with user-scoped identity; named pipe restricted to current user, bounded message size and allowlisted operations (`show`, `settings`, `toggle`). Reject arbitrary execution payloads.
-- Command-line proposal: `--background`, `--show`, `--settings`, `--portable`, `--config-dir <path>` (explicit override validation). Second invocation forwards supported intent; no duplicate tray or hooks.
+- Command-line proposal: `--background` (implemented; `/background` is accepted too), `--show`, `--settings`, `--portable`, `--config-dir <path>` (explicit override validation). Second invocation forwards supported intent; no duplicate tray or hooks.
 - Keep the hidden main window alive; close settings independently. On explicit Exit call `Application.Exit()` after cleanup; orderly shutdown cancels work, flushes pending safe saves, disposes hook/hotkey registrations, watcher, tray, IPC and mutex.
 
 ## 6. Configuration schema and storage (Proposed)
@@ -407,6 +416,8 @@ Use cancellation tokens for I/O, bounded work queues and immutable configuration
   icon-cache/              # accessible optimised PNGs, stable name + GUID
   backups/                 # bounded backups (local or shared by explicit setting)
 ```
+
+Implemented so far: `bootstrap.json` (schema 1, `configurationDirectory` only), `window-state.json` (last display, offset and size; local only), and `backups/` in the configuration root holding `<document>.<yyyyMMdd>.json` copies made before the first change of each day plus time-stamped copies made before an import or folder change, keeping the newest 14 per document.
 
 Default configuration root is the local application folder; custom root may be synced. Machine-specific settings remain local by default rather than creating unnecessary synced machine identities. Optional export of machine overrides may be added later. Do not store credentials in JSON; command arguments may themselves contain secrets, so document cloud-sync implications and avoid logging them.
 
@@ -455,6 +466,23 @@ Default configuration root is the local application folder; custom root may be s
   "popup": { "placement": "pointerMonitorCenter", "toggleOnTrigger": true }
 }
 ```
+
+Implemented window and startup members, with their defaults:
+
+```json
+{
+  "window": {
+    "monitor": "primary",
+    "position": "center",
+    "alwaysOnTop": true,
+    "showFooter": true,
+    "minimiseAfterLaunch": true
+  },
+  "startup": { "startWithWindows": true }
+}
+```
+
+`monitor` is `primary` or `last`; `position` is `center` or `last`. `minimiseAfterLaunch` hides the launcher to the notification area after an action runs.
 
 ### 6.3 actions.json example
 
@@ -587,7 +615,7 @@ Support keyboard-only workflows, UI Automation names, visible focus, contrast, s
 - Mixed DPI, negative coordinates, taskbar positions, display hotplug, RDP and high contrast.
 - Icon extraction across DLL/EXE/ICO/raster/SVG, invalid sources and handle leaks.
 - Large/non-square image import, alpha preservation, no unwanted upscaling, original file retention, optimised PNG dimensions and mixed-DPI replacement.
-- Cold/missing/corrupt cache; default startup refresh enabled/disabled; custom mode never refreshes valid cache on startup; add/edit/delete; external PNG replacement, partial writes, watcher overflow and own-write suppression; failed extraction retaining previous icon, stale worker results and shared configuration changes. Verify nested checkbox state retention, single full-width source row, browser selection/cancel and absence of manual refresh commands. Verify all icons remain cached across open/close and filtering.
+- Cold/missing/corrupt cache; default startup refresh enabled/disabled; custom mode never refreshes valid cache on startup; add/edit/delete; external PNG replacement, partial writes, watcher overflow and own-write suppression; failed extraction retaining previous icon, stale worker results and shared configuration changes. Verify nested checkbox state retention, single full-width source row, browser selection/cancel and the Refresh icon / Refresh all default icons commands. Verify all icons remain cached across open/close and filtering.
 - Block icon I/O deliberately and assert popup, search, navigation and execution remain responsive; placeholders never change tile dimensions. Verify no synchronous activation-path I/O.
 - System/Light/Dark modes, live Windows theme changes, accent, high contrast, transparency fallback, consistent dialogs/context menus and unchanged cached icon identity.
 - All action types, Unicode paths, spaces, arguments/quoting, UAC cancellation and missing targets.
@@ -615,7 +643,7 @@ A phase is not a calendar commitment. Advanced input suppression, native backdro
 - GitHub Actions on Windows runner: restore, build, unit tests, publish artifacts; pin SDK via `global.json` and verify runner SDK availability.
 - Typical local commands: `dotnet restore`, `dotnet build QuickActionMenu.slnx -c Release`, `dotnet test QuickActionMenu.slnx -c Release`.
 - Publish example: `dotnet publish src/QuickActionMenu.App/QuickActionMenu.App.csproj -c Release -r win-x64 --self-contained true -p:WindowsPackageType=None -p:WindowsAppSDKSelfContained=true` (validate on Windows with required SDK/build tools).
-- Start with folder-based self-contained output; single-file WinUI 3 / Windows App SDK publishing and trimming require compatibility testing. Do not enable trimming or Native AOT by default.
+- Release publish produces a single compressed self-contained exe (`PublishSingleFile`, `EnableCompressionInSingleFile`, and `EnableMsixTooling` to embed `resources.pri`), applied only to Release `dotnet publish`. Native libraries self-extract to `%TEMP%\.net\QuickActionMenu` on first run.
 - Portable ZIP and per-user installer proposed; decide installer framework, signing and licence before public release. Unsigned builds can trigger SmartScreen warnings.
 - Version using SemVer; release notes and schema migration notes; SHA-256 checksums for published packages. No mandatory automatic update service.
 
@@ -749,25 +777,27 @@ Examples only — no trigger preconfigured on first run.
 Tray menu: Open Quick Action Menu | Settings | Manage actions
            Pause triggers | Start with Windows | Open configuration folder
            About | Exit
+Implemented: Open Quick Action Menu | Add action | Settings | About | Exit
 ```
 
 ## 15. Revision history
 
-| Version | Date | Changes |
-|---|---|---|
-| 0.1.0 | 2026-12-14 | Consolidated design discussion, including activation, layout, actions, icons, sorting, filtering, custom/cloud configuration, tray and startup; added proposed architecture, schemas, native APIs, tests and milestones. |
+| Date | Changes |
+|---|---|
+| 2026-12-14 | Consolidated design discussion, including activation, layout, actions, icons, sorting, filtering, custom/cloud configuration, tray and startup; added proposed architecture, schemas, native APIs, tests and milestones. |
 
-| 0.2.0 | 2026-12-14 | Added QAM-017 groups/tabs, popup-local Alt+1–9, current/all-group filtering with automatic tab hiding/restoration; updated architecture, JSON examples, migration, tests, milestones and acceptance criteria. |
+| 2026-12-15 | Recorded app decisions: window placement (QAM-004), always on top, enabled state withdrawn and delete from the tile menu (QAM-006), manual icon refresh (QAM-007), looping Left/Right (QAM-011), configuration folder change (QAM-012), backups, import/export (QAM-013), two-tab Settings and About (QAM-014), themed tray menu (QAM-015), start with Windows with `--background` (QAM-016). |
+| 2026-12-14 | Added QAM-017 groups/tabs, popup-local Alt+1–9, current/all-group filtering with automatic tab hiding/restoration; updated architecture, JSON examples, migration, tests, milestones and acceptance criteria. |
 
-| 0.2.0 (living revision) | 2026-12-14 | Added fast popup requirements, simplified persistent and process-lifetime icon caching, optimised image import, individual/global icon refresh and live System/Light/Dark themes; updated architecture, configuration, tests, milestones and acceptance criteria. |
+| 2026-12-14 | Added fast popup requirements, simplified persistent and process-lifetime icon caching, optimised image import, individual/global icon refresh and live System/Light/Dark themes; updated architecture, configuration, tests, milestones and acceptance criteria. |
 
-| 0.2.0 (living revision) | 2026-12-14 | Replaced manual icon refresh with default-only startup checkbox; moved accessible icon-cache into configuration root; added external PNG replacement, file/folder browser, UI wireframes and selected screenshot reference. |
+| 2026-12-14 | Replaced manual icon refresh with default-only startup checkbox; moved accessible icon-cache into configuration root; added external PNG replacement, file/folder browser, UI wireframes and selected screenshot reference. |
 
-| 0.2.0 (living revision) | 2026-12-14 | Agreed WinUI 3 instead of WPF; revised UI architecture, native window/tray APIs, image pipeline, theming, deployment, references and validation plan. |
+| 2026-12-14 | Agreed WinUI 3 instead of WPF; revised UI architecture, native window/tray APIs, image pipeline, theming, deployment, references and validation plan. |
 
-| 0.2.0 (living revision) | 2026-12-14 | Agreed repository folder structure, root solution location, source and test project directories, documentation and root tooling files. |
+| 2026-12-14 | Agreed repository folder structure, root solution location, source and test project directories, documentation and root tooling files. |
 
-| 0.3.0 | 2026-12-14 | Withdrew QAM-017 groups/tabs and the search scope; one free-flowing, resizable grid without a column setting; the launcher always minimises to the notification area and hides on focus loss by default. |
-| 0.3.0 (living revision) | 2026-12-14 | Withdrew hiding on focus loss and `popup.hideOnFocusLoss` (it broke dragging items in from other windows); Auto/Light/Dark theme persisted as `appearance.theme`; Win+Win and Win chords as triggers (ADR 0003); Ctrl+, opens Settings. |
+| 2026-12-14 | Withdrew QAM-017 groups/tabs and the search scope; one free-flowing, resizable grid without a column setting; the launcher always minimises to the notification area and hides on focus loss by default. |
+| 2026-12-14 | Withdrew hiding on focus loss and `popup.hideOnFocusLoss` (it broke dragging items in from other windows); Auto/Light/Dark theme persisted as `appearance.theme`; Win+Win and Win chords as triggers (ADR 0003); Ctrl+, opens Settings. |
 
-Future revisions should retain requirement IDs, identify added/changed/deferred requirements, and update technical decisions and acceptance tests together. Keep the same specification version and filename until an explicit version change is requested. This document is the project baseline, not a frozen contract.
+Future revisions should retain requirement IDs, identify added/changed/deferred requirements, and update technical decisions and acceptance tests together. The specification has no version number of its own; the app's version is set only at build and release. This document is the project baseline, not a frozen contract.

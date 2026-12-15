@@ -129,4 +129,30 @@ public sealed class DoubleTapDetectorTests
         Tap(detector, VirtualKeys.LeftWindows, holdMs: 500);
         Assert.False(detector.IsAwaitingSecondTap);
     }
+
+    [Fact]
+    public void Process_ConfiguredInterval_UsesIt()
+    {
+        var detector = new DoubleTapDetector(VirtualKeys.Alt, _time, TimeSpan.FromMilliseconds(600));
+        Tap(detector);
+        _time.Advance(550);
+        Assert.True(detector.Process(VirtualKeys.LeftAlt, isDown: true));
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(0)]
+    [InlineData(99)]
+    [InlineData(1001)]
+    public void Constructor_IntervalOutOfRange_Throws(int milliseconds) =>
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new DoubleTapDetector(VirtualKeys.Alt, _time, TimeSpan.FromMilliseconds(milliseconds)));
+
+    [Theory]
+    [InlineData(-500, 100)]
+    [InlineData(0, 100)]
+    [InlineData(250, 250)]
+    [InlineData(60_000, 1000)]
+    public void ClampInterval_AnyValue_ReturnsAllowedInterval(int milliseconds, int expected) =>
+        Assert.Equal(TimeSpan.FromMilliseconds(expected), DoubleTapDetector.ClampInterval(TimeSpan.FromMilliseconds(milliseconds)));
 }
