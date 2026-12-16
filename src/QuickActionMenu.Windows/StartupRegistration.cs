@@ -28,21 +28,34 @@ public sealed class StartupRegistration(string keyPath = StartupRegistration.Run
     /// <summary>
     /// Registers or removes start at sign-in. Registering also refreshes a stale path after the app moved or was upgraded.
     /// </summary>
-    public void Apply(bool enabled, string executablePath)
+    public void Apply(bool enabled, string executablePath, bool preserveOtherExecutable = false)
     {
+        using var key = enabled
+            ? Registry.CurrentUser.CreateSubKey(keyPath, writable: true)
+            : Registry.CurrentUser.OpenSubKey(keyPath, writable: true);
+        if (key is null)
+        {
+            return;
+        }
+
+        var command = CommandFor(executablePath);
+        var existing = key.GetValue(valueName) as string;
+        if (preserveOtherExecutable && !string.IsNullOrEmpty(existing)
+            && !string.Equals(existing, command, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
         if (enabled)
         {
-            using var key = Registry.CurrentUser.CreateSubKey(keyPath, writable: true);
-            var command = CommandFor(executablePath);
-            if (!string.Equals(key.GetValue(valueName) as string, command, StringComparison.Ordinal))
+            if (!string.Equals(existing, command, StringComparison.Ordinal))
             {
                 key.SetValue(valueName, command, RegistryValueKind.String);
             }
         }
         else
         {
-            using var key = Registry.CurrentUser.OpenSubKey(keyPath, writable: true);
-            key?.DeleteValue(valueName, throwOnMissingValue: false);
+            key.DeleteValue(valueName, throwOnMissingValue: false);
         }
     }
 

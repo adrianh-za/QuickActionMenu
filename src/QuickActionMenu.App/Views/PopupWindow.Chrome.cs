@@ -18,10 +18,10 @@ namespace QuickActionMenu.App.Views;
 
 public sealed partial class PopupWindow
 {
-    private const int InitialWidthDip = 720;
-    private const int InitialHeightDip = 365;
-    private const int MinimumWidthDip = 380;
-    private const int MinimumHeightDip = 260;
+    private const int InitialWidthDip = 672;
+    private const int InitialHeightDip = 389;
+    private const int MinimumWidthDip = 413;
+    private const int MinimumHeightDip = 299;
 
     // Pointer zones along the window edges that resize the borderless window; corners grab a little further in.
     private const double ResizeBorderDip = 6;
@@ -88,24 +88,24 @@ public sealed partial class PopupWindow
     /// <summary>Hiding instead of closing keeps the tray icon and global trigger alive.</summary>
     internal bool KeepsRunningWhenHidden => _tray is not null || _trigger is not null;
 
-    /// <summary>
-    /// Applies the always-on-top setting. Set while the window is hidden, the presenter records the value without making
-    /// the window topmost, and setting the same value again does nothing; a direct <c>SetWindowPos</c> is also undone.
-    /// So once the window is visible the value is switched off and on again, which the presenter does apply. Called each
-    /// time the launcher is shown.
-    /// </summary>
+    /// <summary>Applies Always on top to the visible launcher and verifies its native stacking state.</summary>
     private void ApplyAlwaysOnTop()
     {
-        var topmost = _configuration?.AlwaysOnTop ?? PopupConfiguration.Default.AlwaysOnTop;
-        if (AppWindow.Presenter is OverlappedPresenter presenter)
+        if (_closed || AppWindow.Presenter is not OverlappedPresenter presenter)
         {
-            if (AppWindow.IsVisible)
-            {
-                presenter.IsAlwaysOnTop = !topmost;
-            }
-
-            presenter.IsAlwaysOnTop = topmost;
+            return;
         }
+
+        var window = WindowNative.GetWindowHandle(this);
+        if (!NativeWindow.IsShown(window))
+        {
+            return;
+        }
+
+        var topmost = _configuration?.AlwaysOnTop ?? PopupConfiguration.Default.AlwaysOnTop;
+        presenter.IsAlwaysOnTop = topmost;
+        // The presenter can retain its setting even when the HWND loses its topmost style.
+        NativeWindow.EnsureTopmost(window, topmost);
     }
 
     private void BringToFront()
@@ -454,6 +454,7 @@ public sealed partial class PopupWindow
             return;
         }
 
+        ResetFilter();
         var wasHidden = !AppWindow.IsVisible;
         if (wasHidden)
         {
@@ -467,13 +468,22 @@ public sealed partial class PopupWindow
             // Placed again once shown: the first show can move or rescale the window, for example when it opens on a
             // display with a different scale from the one it was created on.
             PlaceWindow();
-            ApplyAlwaysOnTop();
         }
 
-        if (wasHidden && !_editing)
+        ApplyAlwaysOnTop();
+        if (!_editing)
         {
             FocusFilterOrGrid();
-            _ = ReloadIfChangedOnDiskAsync();
+            if (wasHidden)
+            {
+                _ = ReloadIfChangedOnDiskAsync();
+            }
+        }
+
+        if (wasHidden)
+        {
+            // The first show can finish updating the native window after Show and Activate return.
+            DispatcherQueue.TryEnqueue(ApplyAlwaysOnTop);
         }
     }
 

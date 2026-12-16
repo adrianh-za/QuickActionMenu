@@ -121,7 +121,7 @@ Remaining:
 - [x] Per-action enabled flag withdrawn; `enabled` from earlier builds is dropped on save (QAM-006)
 - [x] Terminology: "action" throughout the UI and code (`ActionTile`, `ActionPropertiesWindow`)
 - [ ] Action editor: duplicate and test (QAM-006)
-- [ ] Remaining action types: shortcut, packaged app (AUMID), PowerShell, batch, command; run as administrator (QAM-005)
+- [ ] Remaining action types: PowerShell, batch, command; run as administrator (QAM-005)
 - [x] Manual icon refresh: Refresh icon (Action properties) and Refresh all default icons (Settings) (QAM-007)
 - [ ] Icons: `icon-cache/` PNGs, startup refresh, cache folder watcher (QAM-007, §5.4)
 - [ ] Custom icon browser for EXE/DLL/ICO/images/folders (QAM-007, §14.4)
@@ -224,12 +224,11 @@ Recorded in [Architecture.md](Architecture.md#core-domain):
   `window-state.json`, never in a shared folder.
 - **Settings stored:** `window.monitor`, `window.position`, `window.alwaysOnTop`, `window.showFooter`,
   `window.minimiseAfterLaunch` and `startup.startWithWindows`, all defaulting as listed in the specification §6.2.
-  Missing settings take the same defaults as the starter file. Always on top is reapplied each time the launcher is
-  shown, because the Windows App SDK presenter ignores the value while the window is hidden.
+  Missing settings take the same defaults as the starter file. Opening or summoning the launcher applies Always on top
+  to the visible window and checks its native stacking state.
   Theme and sort changes made outside Settings (theme button, Sort by menu) share one save queue.
 - **Start with Windows** keeps the `Run` value in step with the setting at every start in Release builds, refreshing a
-  stale path after an upgrade. Debug builds change it only from Settings, so a development build never replaces the
-  installed app's entry.
+  stale path after an upgrade. Debug builds also apply it on startup, while preserving an entry for another copy.
 - **Backups:** one copy per document per day, taken before the first change, keeps a whole day's edits undoable
   without letting a burst of drags push older days out. Backup failures never block a save.
 - **Dialog size limits** are enforced with `WM_GETMINMAXINFO` in DIPs scaled by the window's DPI, because the units of

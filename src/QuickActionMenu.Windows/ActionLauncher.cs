@@ -13,7 +13,26 @@ public static class ActionLauncher
 
         try
         {
-            using var process = Process.Start(CreateStartInfo(action, configurationDirectory));
+            if (action.Type == ActionType.PackagedApplication)
+            {
+                if (action.LaunchOptions.RunAsAdministrator || !action.Arguments.IsEmpty
+                    || !string.IsNullOrWhiteSpace(action.WorkingDirectory))
+                {
+                    return "Windows app actions cannot use elevation, arguments or a working directory.";
+                }
+
+                InstalledApps.Launch(action.Target, action.LaunchOptions.WindowState switch
+                {
+                    LaunchWindowState.Minimized => 2,
+                    LaunchWindowState.Maximized => 3,
+                    _ => 1,
+                });
+            }
+            else
+            {
+                using var process = Process.Start(CreateStartInfo(action, configurationDirectory));
+            }
+
             return null;
         }
         catch (InvalidDataException exception)

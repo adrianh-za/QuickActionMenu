@@ -111,6 +111,7 @@ public static partial class ConfigurationDocuments
         root.Remove("groups");
         (root["filter"] as JsonObject)?.Remove("searchAllGroups");
         (root["grid"] as JsonObject)?.Remove("columns");
+        (root["window"] as JsonObject)?.Remove("minimiseWhenInactive");
         if (root["popup"] is JsonObject popup)
         {
             popup.Remove("minimiseToTray");
