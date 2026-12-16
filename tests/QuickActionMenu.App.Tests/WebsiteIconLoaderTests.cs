@@ -49,6 +49,23 @@ public sealed class WebsiteIconLoaderTests
     }
 
     [Fact]
+    public void FindDeclaredIcons_TagsInCommentsScriptsAndTemplates_IgnoresInactiveTags()
+    {
+        var page = new Uri("https://example.com/docs/page");
+        const string html = """
+            <!-- <base href="https://old.example/"><link rel="icon" href="old.png"> -->
+            <script>const icon = '<link rel="icon" href="script.png">';</script>
+            <template><base href="/template/"><link rel="icon" href="template.png"></template>
+            <base href="/assets/">
+            <link rel="icon" href="favicon.png">
+            """;
+
+        Assert.Equal(
+            [new Uri("https://example.com/assets/favicon.png")],
+            WebsiteIconLoader.FindDeclaredIcons(page, html));
+    }
+
+    [Fact]
     public void FindDeclaredIcons_StylesheetOrUnsupportedIconUrl_SkipsLink()
     {
         const string html = """

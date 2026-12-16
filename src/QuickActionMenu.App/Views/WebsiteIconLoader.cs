@@ -2,12 +2,12 @@ using System.Net;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.WindowsRuntime;
 using System.Text;
-using System.Text.RegularExpressions;
+using AngleSharp.Html.Parser;
 using Microsoft.UI.Xaml.Media;
 
 namespace QuickActionMenu.App.Views;
 
-internal static partial class WebsiteIconLoader
+internal static class WebsiteIconLoader
 {
     private const int PageLimit = 256 * 1024;
     private const int IconLimit = 1024 * 1024;
@@ -79,7 +79,7 @@ internal static partial class WebsiteIconLoader
                 declared = FindDeclaredIcons(finalPage, Encoding.UTF8.GetString(bytes)).Take(4).ToArray();
             }
         }
-        catch (Exception exception) when (exception is HttpRequestException or IOException or RegexMatchTimeoutException)
+        catch (Exception exception) when (exception is HttpRequestException or IOException)
         {
             // The conventional icon path is still worth trying when the page cannot be read.
         }
@@ -89,17 +89,13 @@ internal static partial class WebsiteIconLoader
 
     internal static IEnumerable<Uri> FindDeclaredIcons(Uri page, string html)
     {
-        var tags = IconAndBaseTags().Matches(html);
-        var documentBase = FindDocumentBase(page, tags);
-        foreach (Match tag in tags)
+        using var document = new HtmlParser().ParseDocument(html);
+        var baseHref = document.QuerySelector("base[href]")?.GetAttribute("href");
+        var documentBase = Uri.TryCreate(page, baseHref, out var address) && IsWebAddress(address) ? address : page;
+        foreach (var link in document.QuerySelectorAll("link[rel][href]"))
         {
-            if (!tag.Groups[1].Value.Equals("link", StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            var rel = ReadAttribute(tag, "rel");
-            var href = ReadAttribute(tag, "href");
+            var rel = link.GetAttribute("rel");
+            var href = link.GetAttribute("href");
             if (rel is not null && (rel.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
                     .Contains("icon", StringComparer.OrdinalIgnoreCase)
                 || rel.Equals("apple-touch-icon", StringComparison.OrdinalIgnoreCase))
@@ -108,34 +104,6 @@ internal static partial class WebsiteIconLoader
                 yield return icon;
             }
         }
-    }
-
-    private static Uri FindDocumentBase(Uri page, MatchCollection tags)
-    {
-        foreach (Match tag in tags)
-        {
-            if (tag.Groups[1].Value.Equals("base", StringComparison.OrdinalIgnoreCase)
-                && ReadAttribute(tag, "href") is { } href)
-            {
-                return Uri.TryCreate(page, href, out var address) && IsWebAddress(address) ? address : page;
-            }
-        }
-
-        return page;
-    }
-
-    private static string? ReadAttribute(Match tag, string name)
-    {
-        foreach (Match attribute in Attribute().Matches(tag.Groups[2].Value))
-        {
-            if (attribute.Groups[1].Value.Equals(name, StringComparison.OrdinalIgnoreCase))
-            {
-                var value = attribute.Groups[2].Value;
-                return WebUtility.HtmlDecode(value[0] is '"' or '\'' ? value[1..^1] : value);
-            }
-        }
-
-        return null;
     }
 
     private static async Task<(byte[]? Bytes, bool Svg)> DownloadAsync(Uri icon, CancellationToken token)
@@ -180,10 +148,4 @@ internal static partial class WebsiteIconLoader
     }
 
     private static bool IsWebAddress(Uri address) => address.Scheme is "http" or "https" && address.UserInfo.Length == 0;
-
-    [GeneratedRegex("""<(link|base)(\s+(?:"[^"]*"|'[^']*'|[^'"<>])*)>""", RegexOptions.IgnoreCase, 250)]
-    private static partial Regex IconAndBaseTags();
-
-    [GeneratedRegex("""([^\s=]+)\s*=\s*("[^"]*"|'[^']*'|[^\s]+)""", RegexOptions.None, 250)]
-    private static partial Regex Attribute();
 }
