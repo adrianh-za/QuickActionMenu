@@ -19,6 +19,36 @@ public sealed class WebsiteIconLoaderTests
     }
 
     [Fact]
+    public void FindDeclaredIcons_DocumentBaseAfterIcon_UsesFirstBaseWithHref()
+    {
+        var page = new Uri("https://example.com/tools/docs/item");
+        const string html = """
+            <base target="_blank">
+            <link rel="icon" href="assets/favicon.png">
+            <BASE HREF="../">
+            <base href="https://example.net/">
+            """;
+
+        Assert.Equal(
+            [new Uri("https://example.com/tools/assets/favicon.png")],
+            WebsiteIconLoader.FindDeclaredIcons(page, html));
+    }
+
+    [Fact]
+    public void FindDeclaredIcons_UnsupportedDocumentBase_UsesPageAddress()
+    {
+        var page = new Uri("https://example.com/docs/page");
+        const string html = """
+            <base href="file:///C:/">
+            <link rel="icon" href="favicon.png">
+            """;
+
+        Assert.Equal(
+            [new Uri("https://example.com/docs/favicon.png")],
+            WebsiteIconLoader.FindDeclaredIcons(page, html));
+    }
+
+    [Fact]
     public void FindDeclaredIcons_StylesheetOrUnsupportedIconUrl_SkipsLink()
     {
         const string html = """
