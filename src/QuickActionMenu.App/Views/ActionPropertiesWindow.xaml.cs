@@ -30,6 +30,7 @@ public sealed partial class ActionPropertiesWindow : Window
     private bool _opened;
     private bool _saving;
     private bool _iconRefreshed;
+    private bool _selectingType;
     private string? _inferredFrom;
     private string _lastTarget;
     private InstalledApp? _pickedApp;
@@ -123,7 +124,16 @@ public sealed partial class ActionPropertiesWindow : Window
         {
             if (Equals(item.Tag, type))
             {
-                TypeChoice.SelectedItem = item;
+                _selectingType = true;
+                try
+                {
+                    TypeChoice.SelectedItem = item;
+                }
+                finally
+                {
+                    _selectingType = false;
+                }
+
                 return true;
             }
         }
@@ -139,7 +149,7 @@ public sealed partial class ActionPropertiesWindow : Window
         ErrorMessage.IsOpen = message is not null;
     }
 
-    private void OnTypeChanged(object sender, SelectionChangedEventArgs args)
+    private async void OnTypeChanged(object sender, SelectionChangedEventArgs args)
     {
         var type = SelectedType;
         TargetBrowse.IsEnabled = type is ActionType.Application or ActionType.Shortcut or ActionType.File or ActionType.Folder
@@ -152,6 +162,13 @@ public sealed partial class ActionPropertiesWindow : Window
             ActionType.PackagedApplication => Symbol.AllApps,
             _ => Symbol.Link,
         };
+
+        if (_opened && !_selectingType && DefaultIcon.IsChecked == true)
+        {
+            IconPreview.Source = null;
+            PlaceholderIcon.Visibility = Visibility.Visible;
+            await UpdatePreviewAsync();
+        }
     }
 
     private async void OnIconModeChanged(object sender, RoutedEventArgs args)
