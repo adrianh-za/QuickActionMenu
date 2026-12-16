@@ -73,7 +73,7 @@ internal static class WebsiteIconLoader
             using var response = await Client.GetAsync(page, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
             finalPage = response.RequestMessage?.RequestUri ?? page;
             if (response.IsSuccessStatusCode
-                && response.Content.Headers.ContentType?.MediaType is null or "text/html" or "application/xhtml+xml")
+                && response.Content.Headers.ContentType?.MediaType?.ToLowerInvariant() is null or "text/html" or "application/xhtml+xml")
             {
                 var bytes = await ReadAsync(response.Content, PageLimit, token).ConfigureAwait(false);
                 declared = FindDeclaredIcons(finalPage, bytes, response.Content.Headers.ContentType?.CharSet).Take(4).ToArray();
@@ -96,11 +96,11 @@ internal static class WebsiteIconLoader
         var documentBase = Uri.TryCreate(page, baseHref, out var address) && IsWebAddress(address) ? address : page;
         foreach (var link in document.QuerySelectorAll("link[rel][href]"))
         {
-            var rel = link.GetAttribute("rel");
+            var rel = link.GetAttribute("rel")?.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
             var href = link.GetAttribute("href");
-            if (rel is not null && (rel.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
-                    .Contains("icon", StringComparer.OrdinalIgnoreCase)
-                || rel.Equals("apple-touch-icon", StringComparison.OrdinalIgnoreCase))
+            if (rel is not null && Array.Exists(rel, token => token.Equals("icon", StringComparison.OrdinalIgnoreCase)
+                    || token.Equals("apple-touch-icon", StringComparison.OrdinalIgnoreCase)
+                    || token.Equals("apple-touch-icon-precomposed", StringComparison.OrdinalIgnoreCase))
                 && !string.IsNullOrWhiteSpace(href) && Uri.TryCreate(documentBase, href, out var icon) && IsWebAddress(icon))
             {
                 yield return icon;
@@ -119,7 +119,7 @@ internal static class WebsiteIconLoader
             }
 
             var bytes = await ReadAsync(response.Content, IconLimit + 1, token).ConfigureAwait(false);
-            var svg = response.Content.Headers.ContentType?.MediaType == "image/svg+xml"
+            var svg = string.Equals(response.Content.Headers.ContentType?.MediaType, "image/svg+xml", StringComparison.OrdinalIgnoreCase)
                 || (response.RequestMessage?.RequestUri ?? icon).AbsolutePath.EndsWith(".svg", StringComparison.OrdinalIgnoreCase);
             return bytes.Length is > 0 and <= IconLimit ? (bytes, svg) : default;
         }

@@ -80,6 +80,20 @@ public sealed class WebsiteIconLoaderTests
     }
 
     [Fact]
+    public void FindDeclaredIcons_AppleTouchIconTokens_RecognizesBothVariants()
+    {
+        var page = new Uri("https://example.com/docs/page");
+        const string html = """
+            <link rel="alternate APPLE-TOUCH-ICON" href="/touch.png">
+            <link rel=" apple-touch-icon-precomposed " href="/precomposed.png">
+            """;
+
+        Assert.Equal(
+            [new Uri("https://example.com/touch.png"), new Uri("https://example.com/precomposed.png")],
+            WebsiteIconLoader.FindDeclaredIcons(page, Encoding.UTF8.GetBytes(html)));
+    }
+
+    [Fact]
     public void FindDeclaredIcons_StylesheetOrUnsupportedIconUrl_SkipsLink()
     {
         const string html = """
