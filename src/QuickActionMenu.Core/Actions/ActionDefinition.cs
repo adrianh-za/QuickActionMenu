@@ -23,6 +23,11 @@ public sealed record ActionDefinition
     /// <summary>Optional user-edited display name.</summary>
     public string? DisplayName { get; init; }
 
+    /// <summary>
+    /// Additional names the filter matches, for example "cmd" for a terminal. Never displayed or used for sorting.
+    /// </summary>
+    public ImmutableArray<string> Aliases { get; init; } = [];
+
     /// <summary>Path, URL, URI or AUMID, depending on <see cref="Type"/>.</summary>
     public required string Target { get; init; }
 

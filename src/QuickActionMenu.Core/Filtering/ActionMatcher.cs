@@ -52,25 +52,34 @@ public static class ActionMatcher
     private const int MinimumScorePerQueryCharacter = 2;
 
     /// <summary>
-    /// Matches an action's original and effective names, returning the better result, or
-    /// <see langword="null"/> when neither matches. The query is trimmed; an empty query matches nothing.
+    /// Matches an action's original name, effective name and aliases, returning the best result, or
+    /// <see langword="null"/> when none matches. The query is trimmed; an empty query matches nothing.
     /// </summary>
     public static MatchResult? Match(ActionDefinition action, string query, bool fuzzyEnabled = true)
     {
         ArgumentNullException.ThrowIfNull(action);
 
-        var original = Match(action.OriginalName, query, fuzzyEnabled);
-        if (ReferenceEquals(action.EffectiveName, action.OriginalName))
+        var best = Match(action.OriginalName, query, fuzzyEnabled);
+        if (!ReferenceEquals(action.EffectiveName, action.OriginalName))
         {
-            return original;
+            best = Better(best, Match(action.EffectiveName, query, fuzzyEnabled));
         }
 
-        var effective = Match(action.EffectiveName, query, fuzzyEnabled);
-        return (original, effective) switch
+        if (!action.Aliases.IsDefault)
         {
-            (null, _) => effective,
-            (_, null) => original,
-            ({ } o, { } e) => o <= e ? o : e,
+            foreach (var alias in action.Aliases)
+            {
+                best = Better(best, Match(alias, query, fuzzyEnabled));
+            }
+        }
+
+        return best;
+
+        static MatchResult? Better(MatchResult? x, MatchResult? y) => (x, y) switch
+        {
+            (null, _) => y,
+            (_, null) => x,
+            ({ } a, { } b) => a <= b ? a : b,
         };
     }
 

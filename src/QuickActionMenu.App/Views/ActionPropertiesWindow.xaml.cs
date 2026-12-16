@@ -54,6 +54,7 @@ public sealed partial class ActionPropertiesWindow : Window
         LaunchOptionsPanel.IsExpanded = action is null;
         OriginalName.Text = action?.OriginalName ?? draft?.OriginalName ?? "New action";
         DisplayName.Text = action?.DisplayName ?? string.Empty;
+        AliasesBox.Text = action is null ? string.Empty : ActionAliases.Format(action.Aliases);
         // An action added by hand starts with its target, so lead the eye there: both sections start expanded (above)
         // and the target box takes focus once the window opens.
         _focusTargetOnOpen = action is null && draft is null;
@@ -562,6 +563,7 @@ public sealed partial class ActionPropertiesWindow : Window
             Type = type,
             OriginalName = pickedName ?? original.OriginalName,
             DisplayName = OptionalText(DisplayName),
+            Aliases = ActionAliases.Parse(AliasesBox.Text),
             Target = target,
             Arguments = arguments,
             WorkingDirectory = type == ActionType.PackagedApplication ? null : OptionalText(WorkingDirectory),
