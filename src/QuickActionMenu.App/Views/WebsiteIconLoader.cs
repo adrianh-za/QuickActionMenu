@@ -1,8 +1,8 @@
 using System.Net;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.WindowsRuntime;
-using System.Text;
 using AngleSharp.Html.Parser;
+using AngleSharp.Text;
 using Microsoft.UI.Xaml.Media;
 
 namespace QuickActionMenu.App.Views;
@@ -76,7 +76,7 @@ internal static class WebsiteIconLoader
                 && response.Content.Headers.ContentType?.MediaType is null or "text/html" or "application/xhtml+xml")
             {
                 var bytes = await ReadAsync(response.Content, PageLimit, token).ConfigureAwait(false);
-                declared = FindDeclaredIcons(finalPage, Encoding.UTF8.GetString(bytes)).Take(4).ToArray();
+                declared = FindDeclaredIcons(finalPage, bytes, response.Content.Headers.ContentType?.CharSet).Take(4).ToArray();
             }
         }
         catch (Exception exception) when (exception is HttpRequestException or IOException)
@@ -87,9 +87,11 @@ internal static class WebsiteIconLoader
         return [.. declared.Append(new Uri(finalPage, "/favicon.ico")).Append(new Uri(page, "/favicon.ico")).Distinct()];
     }
 
-    internal static IEnumerable<Uri> FindDeclaredIcons(Uri page, string html)
+    internal static IEnumerable<Uri> FindDeclaredIcons(Uri page, ReadOnlyMemory<byte> html, string? charset = null)
     {
-        using var document = new HtmlParser().ParseDocument(html);
+        var label = charset?.Trim().Trim('"');
+        var encoding = label is not null && TextEncoding.IsSupported(label) ? TextEncoding.Resolve(label) : null;
+        using var document = new HtmlParser().ParseDocument(html, encoding);
         var baseHref = document.QuerySelector("base[href]")?.GetAttribute("href");
         var documentBase = Uri.TryCreate(page, baseHref, out var address) && IsWebAddress(address) ? address : page;
         foreach (var link in document.QuerySelectorAll("link[rel][href]"))

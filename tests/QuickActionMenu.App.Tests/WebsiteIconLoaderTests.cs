@@ -1,3 +1,4 @@
+using System.Text;
 using QuickActionMenu.App.Views;
 
 namespace QuickActionMenu.App.Tests;
@@ -15,7 +16,7 @@ public sealed class WebsiteIconLoaderTests
 
         Assert.Equal(
             [new Uri("https://example.com/docs/images/favicon.svg?v=1&size=32"), new Uri("https://cdn.example.com/app.png")],
-            WebsiteIconLoader.FindDeclaredIcons(page, html));
+            WebsiteIconLoader.FindDeclaredIcons(page, Encoding.UTF8.GetBytes(html)));
     }
 
     [Fact]
@@ -31,7 +32,7 @@ public sealed class WebsiteIconLoaderTests
 
         Assert.Equal(
             [new Uri("https://example.com/tools/assets/favicon.png")],
-            WebsiteIconLoader.FindDeclaredIcons(page, html));
+            WebsiteIconLoader.FindDeclaredIcons(page, Encoding.UTF8.GetBytes(html)));
     }
 
     [Fact]
@@ -45,7 +46,7 @@ public sealed class WebsiteIconLoaderTests
 
         Assert.Equal(
             [new Uri("https://example.com/docs/favicon.png")],
-            WebsiteIconLoader.FindDeclaredIcons(page, html));
+            WebsiteIconLoader.FindDeclaredIcons(page, Encoding.UTF8.GetBytes(html)));
     }
 
     [Fact]
@@ -62,7 +63,20 @@ public sealed class WebsiteIconLoaderTests
 
         Assert.Equal(
             [new Uri("https://example.com/assets/favicon.png")],
-            WebsiteIconLoader.FindDeclaredIcons(page, html));
+            WebsiteIconLoader.FindDeclaredIcons(page, Encoding.UTF8.GetBytes(html)));
+    }
+
+    [Theory]
+    [InlineData("\"Windows-1252\"", "")]
+    [InlineData(null, """<meta charset="windows-1252">""")]
+    public void FindDeclaredIcons_NonUtf8Charset_PreservesCharactersInIconUrl(string? charset, string metadata)
+    {
+        var page = new Uri("https://example.com/docs/page");
+        var html = Encoding.Latin1.GetBytes(metadata + """<link rel="icon" href="café.png">""");
+
+        Assert.Equal(
+            [new Uri("https://example.com/docs/café.png")],
+            WebsiteIconLoader.FindDeclaredIcons(page, html, charset));
     }
 
     [Fact]
@@ -74,6 +88,6 @@ public sealed class WebsiteIconLoaderTests
             <link rel=icon href="">
             """;
 
-        Assert.Empty(WebsiteIconLoader.FindDeclaredIcons(new Uri("https://example.com"), html));
+        Assert.Empty(WebsiteIconLoader.FindDeclaredIcons(new Uri("https://example.com"), Encoding.UTF8.GetBytes(html)));
     }
 }
