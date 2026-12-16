@@ -30,6 +30,7 @@ public sealed partial class ActionTile : ToggleButton
             ActionType.Folder => Symbol.Folder,
             ActionType.File => Symbol.Document,
             ActionType.Application or ActionType.PackagedApplication => Symbol.AllApps,
+            ActionType.Website => Symbol.World,
             _ => Symbol.Link,
         };
 

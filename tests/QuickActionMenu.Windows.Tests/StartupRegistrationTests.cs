@@ -36,6 +36,28 @@ public sealed class StartupRegistrationTests : IDisposable
     }
 
     [Fact]
+    public void Apply_PreservingOtherExecutableWithNoEntry_RegistersOnFirstLaunch()
+    {
+        Registration.Apply(enabled: true, @"C:\Debug\QuickActionMenu.exe", preserveOtherExecutable: true);
+
+        Assert.True(Registration.IsEnabled());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Apply_PreservingOtherExecutable_KeepsExistingCommand(bool enabled)
+    {
+        const string installed = @"C:\Installed\QuickActionMenu.exe";
+        Registration.Apply(enabled: true, installed);
+
+        Registration.Apply(enabled, @"C:\Debug\QuickActionMenu.exe", preserveOtherExecutable: true);
+
+        using var key = Registry.CurrentUser.OpenSubKey(_keyPath);
+        Assert.Equal(StartupRegistration.CommandFor(installed), key?.GetValue("QuickActionMenu"));
+    }
+
+    [Fact]
     public void Apply_Disabled_RemovesOnlyOwnValue()
     {
         using (var key = Registry.CurrentUser.CreateSubKey(_keyPath))

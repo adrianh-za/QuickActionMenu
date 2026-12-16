@@ -238,7 +238,8 @@ public sealed class ConfigurationDocumentsTests : IDisposable
               "appearance": { "theme": "dark" },
               "grid": { "widthDip": 640 },
               "popup": { "placement": "pointerMonitorCenter", "hideOnFocusLoss": true },
-              "filter": { "resetOnOpen": true }
+              "filter": { "resetOnOpen": true },
+              "window": { "minimiseWhenInactive": true }
             }
             """);
         var cancellationToken = TestContext.Current.CancellationToken;
@@ -272,6 +273,7 @@ public sealed class ConfigurationDocumentsTests : IDisposable
             Path.Combine(_directory.FullName, "settings.json"), cancellationToken));
         Assert.Equal("auto", settings.RootElement.GetProperty("appearance").GetProperty("theme").GetString());
         Assert.False(settings.RootElement.GetProperty("popup").TryGetProperty("hideOnFocusLoss", out _));
+        Assert.False(settings.RootElement.GetProperty("window").TryGetProperty("minimiseWhenInactive", out _));
         Assert.Equal(640, settings.RootElement.GetProperty("grid").GetProperty("widthDip").GetInt32());
         Assert.Equal("pointerMonitorCenter", settings.RootElement.GetProperty("popup").GetProperty("placement").GetString());
         Assert.Equal(64, settings.RootElement.GetProperty("grid").GetProperty("iconSizeDip").GetInt32());

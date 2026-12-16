@@ -84,7 +84,7 @@ The menu should appear instantly, stay out of the way when not needed, and suppo
 - Three theme modes: **Auto (default)** follows Windows application colour mode (persisted as `auto`; `system` is read as an alias), **Light** and **Dark** override it. Detect system changes automatically and apply immediately without restart.
 - Apply theme consistently to popup, settings, filter, context menus, tooltips, action properties and icon picker. Optionally use Windows accent colour; respect high contrast and system transparency settings. Preserve original icon colours and do not invalidate icon caches on theme changes.
 
-**Layout rules (Proposed):** sizes are device-independent pixels (DIPs), not physical pixels. The window size constrains the viewport; the column count follows from the viewport width and tile size, and overflow scrolls vertically. Clamp popup to the monitor work area; avoid clipping labels using ellipsis and tooltips. Proposed icon size range 16–128 DIPs, with 48 DIP starting value; exact limits configurable during implementation.
+**Layout rules (Proposed):** sizes are device-independent pixels (DIPs), not physical pixels. The window size constrains the viewport; the column count follows from the viewport width and tile size, and overflow scrolls vertically. Clamp popup to the monitor work area; avoid clipping labels using ellipsis and tooltips. Proposed icon size range 16–128 DIPs, with 32 DIP starting value; exact limits configurable during implementation.
 
 ### QAM-004 — Position and displays (Agreed/Proposed)
 
@@ -102,7 +102,7 @@ The menu should appear instantly, stay out of the way when not needed, and suppo
 |---|---|
 | Desktop application | Launch executable with optional arguments and working directory |
 | Windows shortcut | Open `.lnk` through Windows Shell, retaining shortcut semantics |
-| Packaged application | Activate installed Store/MSIX app using AUMID |
+| Windows app | Open an app from the Windows Apps folder using its app ID |
 | File/document | Open through associated Windows application |
 | Folder | Open local or UNC path in Explorer |
 | Website | Open HTTP/HTTPS URL in default browser |
@@ -121,6 +121,7 @@ The menu should appear instantly, stay out of the way when not needed, and suppo
 
 - Stable internal ID; original name; editable custom display name (effective name falls back to original).
 - Type, target, arguments, working directory, launch options, default/custom icon. The per-action enabled state was withdrawn: every action is shown; delete an action to remove it. An `enabled` member written by earlier builds is ignored and removed on the next save.
+- Entering an HTTP or HTTPS URL in Target selects Website. The folder button opens the file or folder picker, and the Windows app button opens a searchable list of installed apps.
 - Add, edit, duplicate, delete and test actions; right-click a tile for Open, Properties and Delete (delete asks for confirmation and never deletes the target).
 - The UI uses the term **action** throughout (Add action, Action properties); "shortcut" means only a Windows `.lnk` target or a keyboard shortcut.
 - Restore original name independently; restore the target icon by selecting Use default icon in Shortcut properties.
@@ -141,6 +142,7 @@ The menu should appear instantly, stay out of the way when not needed, and suppo
 - Changing default target, selecting default mode or explicitly selecting a new custom source regenerates the affected icon. Merely opening properties does not regenerate it. Manual replacement is respected until an explicit source/mode change, cache recovery or enabled default-mode startup refresh. Uncheck startup refresh to preserve a manually replaced default PNG across restarts.
 - Watch `icon-cache/` for external edits, debounce and reload only affected images asynchronously. Preserve the last good in-memory icon on invalid/incomplete edits. Avoid self-write event loops and stale worker results.
 - **Refresh icon** in Action properties reads the default icon from the target again (and drops its cached PNG on save); **Refresh all default icons** in Settings does the same for every default-icon action. No periodic source validation, expiration, eviction or cache management limits.
+- Website actions read the page's declared icon or the site's `/favicon.ico` for the tile and the action preview. A globe appears when the icon is unavailable.
 - Optimise imported images to PNG, normally at up to 256 physical pixels per dimension (higher if DPI requires); preserve aspect ratio and alpha, centre non-square images and avoid upscaling sources during generation.
 - Use readable, stable filenames with an action GUID suffix (proposed: sanitized initial display name plus full GUID); renaming an action does not rename its cache file. Persist the relative cache filename or derive it from stable metadata. Remove unused per-action file on deletion without deleting shared custom assets still referenced.
 
@@ -170,7 +172,8 @@ The menu should appear instantly, stay out of the way when not needed, and suppo
 - Rank exact, prefix, substring, then fuzzy matches; use configured sort/manual order to break equal scores.
 - With empty query, preserve configured arrangement including fixed cells; filtered results compact into a temporary grid and do not mutate saved positions.
 - First match selected automatically; no-results message and disabled execution when no match.
-- Reset query each opening (proposed); typing continues even after arrow navigation.
+- Clear the query each time the launcher is shown. In reveal-on-typing mode, show the filter again when typing resumes.
+- Continue accepting filter input after arrow navigation.
 - Proposed fuzzy algorithm: ordered subsequence scoring with contiguous/boundary bonuses and gap penalty; avoid broad unrelated results; no external search or indexing required.
 
 ### QAM-011 — Keyboard navigation (Agreed)
@@ -232,7 +235,7 @@ The menu should appear instantly, stay out of the way when not needed, and suppo
 
 - User-selectable Start with Windows, per computer/current user.
 - Start silently at sign-in; no popup, settings dialog or splash screen during automatic startup.
-- **Implemented:** setting `startup.startWithWindows`, default on. The `Run` value starts `QuickActionMenu.exe --background`, which creates the tray icon and global trigger without showing the launcher (it is shown anyway if neither is available). Release builds bring the `Run` value in step with the setting at every start, refreshing a stale path; Debug builds only change it when the setting is changed.
+- **Implemented:** setting `startup.startWithWindows`, default on. The `Run` value starts `QuickActionMenu.exe --background`, which creates the tray icon and global trigger without showing the launcher (it is shown anyway if neither is available). Release builds bring the `Run` value in step with the setting at every start, refreshing a stale path. Debug builds apply the preference on startup and preserve an entry pointing to a different copy. Changing the preference in Settings applies it explicitly.
 - Optional startup delay (proposed; cancellable).
 - Prevent duplicate running instances within the same interactive user session.
 - Normal startup and operation require no administrator privileges.
@@ -451,7 +454,7 @@ Default configuration root is the local application folder; custom root may be s
     "sizeMode": "auto",
     "widthDip": 560,
     "heightDip": 360,
-    "iconSizeDip": 48,
+    "iconSizeDip": 32,
     "horizontalSpacingDip": 12,
     "verticalSpacingDip": 12,
     "paddingDip": 16,
@@ -673,7 +676,7 @@ A phase is not a calendar commitment. Advanced input suppression, native backdro
 |---|---|
 | UI framework | **Resolved: WinUI 3.** Validate backdrop, focus and warm activation; exact stable SDK version still to be pinned. |
 | Trigger suppression | Pass-through default; advanced suppression opt-in only after safety testing |
-| Grid defaults | 48 DIP icons; columns follow the window width |
+| Grid defaults | 32 DIP icons; columns follow the window width |
 | Sorting locale | Invariant deterministic natural comparison; review locale expectations |
 | Settings apply model | Draft + Apply/Cancel |
 | Icon SVG library | Choose after security/licence review |
@@ -758,7 +761,7 @@ File mode enumerates embedded resources or previews an image; folder mode shows 
 ```text
 Appearance:  ● Windows theme   ○ Light   ○ Dark
 Grid:        Width [ Auto ]   Height [ Auto ]
-             Icon size [ 48 ]
+             Icon size [ 32 ]
              Spacing [ 12 ]   Padding [ 16 ]
              ☑ Show labels
 Arrangement: ● Manual  ○ A–Z  ○ Z–A

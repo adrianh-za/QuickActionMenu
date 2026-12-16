@@ -1,9 +1,13 @@
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using QuickActionMenu.Core.Actions;
 using QuickActionMenu.Infrastructure;
+using QuickActionMenu.Windows;
 using Windows.Storage.Pickers;
 using Windows.System;
 using WinRT.Interop;
@@ -22,10 +26,15 @@ public sealed partial class ActionPropertiesWindow : Window
     private readonly TaskCompletionSource _closed = new();
     private bool _focusTargetOnOpen;
     private int _previewVersion;
+    private CancellationTokenSource? _previewCancellation;
     private bool _opened;
     private bool _saving;
     private bool _iconRefreshed;
+    private bool _selectingType;
     private string? _inferredFrom;
+    private string _lastTarget;
+    private InstalledApp? _pickedApp;
+    private bool _choosingApp;
 
     /// <summary>Creates the editor for an existing action, or for a new one optionally prefilled from a dropped item.</summary>
     /// <param name="reloadLatest">Loads the latest configuration after a save found actions.json changed on disk.</param>
@@ -51,6 +60,7 @@ public sealed partial class ActionPropertiesWindow : Window
 
         AddType(ActionType.File, "File");
         AddType(ActionType.Application, "Desktop application");
+        AddType(ActionType.PackagedApplication, "Windows app");
         AddType(ActionType.Shortcut, "Windows shortcut (.lnk)");
         AddType(ActionType.Folder, "Folder");
         AddType(ActionType.Website, "Website");
@@ -62,6 +72,7 @@ public sealed partial class ActionPropertiesWindow : Window
 
         SelectType(action?.Type ?? draft?.Type ?? ActionType.File);
         TargetBox.Text = action?.Target ?? draft?.Target ?? string.Empty;
+        _lastTarget = ActionInference.NormalizeTarget(TargetBox.Text);
         ArgumentsBox.Text = action is null ? string.Empty : string.Join('\r', action.Arguments);
         _initialArguments = ArgumentsBox.Text;
         WorkingDirectory.Text = action?.WorkingDirectory ?? string.Empty;
@@ -82,7 +93,7 @@ public sealed partial class ActionPropertiesWindow : Window
         AppWindow.Closing += (_, args) => args.Cancel = _saving;
         Root.PreviewKeyDown += (_, args) =>
         {
-            if (args.Key == VirtualKey.Escape && !_saving)
+            if (args.Key == VirtualKey.Escape && !_saving && !_choosingApp)
             {
                 args.Handled = true;
                 Close();
@@ -113,7 +124,16 @@ public sealed partial class ActionPropertiesWindow : Window
         {
             if (Equals(item.Tag, type))
             {
-                TypeChoice.SelectedItem = item;
+                _selectingType = true;
+                try
+                {
+                    TypeChoice.SelectedItem = item;
+                }
+                finally
+                {
+                    _selectingType = false;
+                }
+
                 return true;
             }
         }
@@ -129,11 +149,26 @@ public sealed partial class ActionPropertiesWindow : Window
         ErrorMessage.IsOpen = message is not null;
     }
 
-    private void OnTypeChanged(object sender, SelectionChangedEventArgs args)
+    private async void OnTypeChanged(object sender, SelectionChangedEventArgs args)
     {
         var type = SelectedType;
-        TargetBrowse.IsEnabled = type is ActionType.Application or ActionType.Shortcut or ActionType.File or ActionType.Folder;
+        TargetBrowse.IsEnabled = type is ActionType.Application or ActionType.Shortcut or ActionType.File or ActionType.Folder
+            or ActionType.PackagedApplication;
         ArgumentsBox.IsEnabled = type is ActionType.Application or ActionType.Command or ActionType.PowerShellScript or ActionType.BatchScript;
+        WorkingDirectory.IsEnabled = type != ActionType.PackagedApplication;
+        PlaceholderIcon.Symbol = type switch
+        {
+            ActionType.Website => Symbol.World,
+            ActionType.PackagedApplication => Symbol.AllApps,
+            _ => Symbol.Link,
+        };
+
+        if (_opened && !_selectingType && DefaultIcon.IsChecked == true)
+        {
+            IconPreview.Source = null;
+            PlaceholderIcon.Visibility = Visibility.Visible;
+            await UpdatePreviewAsync();
+        }
     }
 
     private async void OnIconModeChanged(object sender, RoutedEventArgs args)
@@ -165,7 +200,28 @@ public sealed partial class ActionPropertiesWindow : Window
     private void OnClosed(object sender, WindowEventArgs args)
     {
         _opened = false;
+        _previewCancellation?.Cancel();
         _closed.TrySetResult();
+    }
+
+    private void OnTargetChanged(object sender, TextChangedEventArgs args)
+    {
+        if (!_opened)
+        {
+            return;
+        }
+
+        var target = ActionInference.NormalizeTarget(TargetBox.Text);
+        if (target == _lastTarget)
+        {
+            return;
+        }
+
+        _lastTarget = target;
+        if (ActionInference.FromUri(target) is { Type: ActionType.Website })
+        {
+            SelectType(ActionType.Website);
+        }
     }
 
     private void OnCancel(object sender, RoutedEventArgs args)
@@ -231,17 +287,139 @@ public sealed partial class ActionPropertiesWindow : Window
             return;
         }
 
+        _previewCancellation?.Cancel();
+        using var cancellation = new CancellationTokenSource();
+        _previewCancellation = cancellation;
         var version = ++_previewVersion;
-        var custom = CustomIcon.IsChecked == true;
-        var source = OptionalText(custom ? IconPath : TargetBox);
-        var image = source is not null && (custom || SelectedType is ActionType.Application or ActionType.Shortcut or ActionType.File or ActionType.Folder)
-            ? await ActionIconLoader.LoadAsync(_directory, source, 96, custom, isFolder: !custom && SelectedType == ActionType.Folder)
-            : null;
-
-        if (_opened && version == _previewVersion)
+        try
         {
-            IconPreview.Source = image;
-            PlaceholderIcon.Visibility = image is null ? Visibility.Visible : Visibility.Collapsed;
+            var custom = CustomIcon.IsChecked == true;
+            var field = custom ? IconPath : TargetBox;
+            var source = OptionalText(field);
+            var type = SelectedType;
+            var image = source is null ? null : custom
+                ? await ActionIconLoader.LoadAsync(_directory, source, 96, custom: true)
+                : await ActionIconLoader.LoadDefaultAsync(_directory, source, 96, type, cancellation.Token);
+
+            if (_opened && version == _previewVersion && type == SelectedType && source == OptionalText(field))
+            {
+                IconPreview.Source = image;
+                PlaceholderIcon.Visibility = image is null ? Visibility.Visible : Visibility.Collapsed;
+            }
+        }
+        finally
+        {
+            if (version == _previewVersion)
+            {
+                _previewCancellation = null;
+            }
+        }
+    }
+
+    private async void OnBrowseApps(object sender, RoutedEventArgs args)
+    {
+        if (_choosingApp)
+        {
+            return;
+        }
+
+        _choosingApp = true;
+        AppBrowse.IsEnabled = false;
+        ShowError(null);
+        try
+        {
+            var installed = await InstalledApps.ReadAsync();
+            if (!_opened)
+            {
+                return;
+            }
+
+            if (installed.Count == 0)
+            {
+                ShowError("Windows did not return any installed apps.");
+                return;
+            }
+
+            var apps = installed.Select(app => new InstalledAppItem(app)).ToArray();
+            var search = new TextBox { PlaceholderText = "Search apps" };
+            AutomationProperties.SetName(search, "Search installed apps");
+            var list = new ListView
+            {
+                ItemsSource = apps,
+                ItemTemplate = (DataTemplate)Root.Resources["InstalledAppRow"],
+                ItemContainerStyle = (Style)Root.Resources["InstalledAppContainer"],
+                Height = 280,
+            };
+            AutomationProperties.SetName(list, "Installed apps");
+            var panel = new StackPanel { Spacing = 8, Width = Math.Min(400, Root.XamlRoot.Size.Width - 72) };
+            panel.Children.Add(search);
+            panel.Children.Add(list);
+            var dialog = new ContentDialog
+            {
+                XamlRoot = Root.XamlRoot,
+                RequestedTheme = Root.RequestedTheme,
+                Title = "Choose a Windows app",
+                Content = panel,
+                PrimaryButtonText = "Select",
+                CloseButtonText = "Cancel",
+                IsPrimaryButtonEnabled = false,
+                DefaultButton = ContentDialogButton.Primary,
+            };
+            list.ContainerContentChanging += async (_, change) =>
+            {
+                if (!change.InRecycleQueue && change.Item is InstalledAppItem item)
+                {
+                    AutomationProperties.SetName(change.ItemContainer, item.Name);
+                    await item.LoadIconAsync(_directory, Root.XamlRoot.RasterizationScale);
+                }
+            };
+            search.TextChanged += (_, _) =>
+            {
+                var query = search.Text.Trim();
+                list.ItemsSource = apps.Where(app => app.Name.Contains(query, StringComparison.CurrentCultureIgnoreCase)).ToArray();
+            };
+            list.SelectionChanged += (_, _) => dialog.IsPrimaryButtonEnabled = list.SelectedItem is InstalledAppItem;
+            InstalledAppItem? doubleClicked = null;
+            list.AddHandler(UIElement.DoubleTappedEvent, new DoubleTappedEventHandler((_, tap) =>
+            {
+                var source = tap.OriginalSource as DependencyObject;
+                while (source is not null && !ReferenceEquals(source, list) && source is not ListViewItem)
+                {
+                    source = VisualTreeHelper.GetParent(source);
+                }
+
+                if (source is ListViewItem row && list.ItemFromContainer(row) is InstalledAppItem app)
+                {
+                    doubleClicked = app;
+                    tap.Handled = true;
+                    dialog.Hide();
+                }
+            }), handledEventsToo: true);
+            var result = await dialog.ShowAsync();
+            var selected = doubleClicked ?? (result == ContentDialogResult.Primary ? list.SelectedItem as InstalledAppItem : null);
+            if (_opened && selected is not null)
+            {
+                var app = selected.App;
+                _pickedApp = app;
+                TargetBox.Text = app.Id;
+                _inferredFrom = app.Id;
+                SelectType(ActionType.PackagedApplication);
+                OriginalName.Text = app.Name;
+                await UpdatePreviewAsync();
+            }
+        }
+        catch (Exception exception) when (exception is COMException or InvalidOperationException
+            or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException)
+        {
+            if (_opened)
+            {
+                ShowError("The Windows app list could not be opened.");
+            }
+        }
+        finally
+        {
+            _choosingApp = false;
+            AppBrowse.IsEnabled = true;
         }
     }
 
@@ -279,7 +457,7 @@ public sealed partial class ActionPropertiesWindow : Window
         {
             TargetBox.Text = path;
             _inferredFrom = path;
-            if (_original is null && type == ActionType.File)
+            if (type == ActionType.PackagedApplication || (_original is null && type == ActionType.File))
             {
                 SelectType(ActionInference.TypeFromExtension(path));
             }
@@ -348,9 +526,10 @@ public sealed partial class ActionPropertiesWindow : Window
             return;
         }
 
+        var pickedName = type == ActionType.PackagedApplication && _pickedApp?.Id == target ? _pickedApp.Name : null;
         var original = _original ?? new ActionDefinition
         {
-            Id = Guid.NewGuid(), Type = type, Target = target, OriginalName = ActionInference.InferName(type, target),
+            Id = Guid.NewGuid(), Type = type, Target = target, OriginalName = pickedName ?? ActionInference.InferName(type, target),
         };
         var icon = original.Icon with
         {
@@ -362,13 +541,14 @@ public sealed partial class ActionPropertiesWindow : Window
             icon = icon with { CustomSource = iconPath is null ? null : new ActionIconSource(iconPath), AssetPath = null, CachePath = null };
         }
 
-        if (icon.Mode != original.Icon.Mode || (icon.Mode == IconMode.Default && (original.Target != target || _iconRefreshed)))
+        if (icon.Mode != original.Icon.Mode
+            || (icon.Mode == IconMode.Default && (original.Target != target || original.Type != type || _iconRefreshed)))
         {
             icon = icon with { CachePath = null };
         }
 
         var arguments = original.Arguments;
-        if (!ArgumentsBox.IsEnabled && type != original.Type)
+        if (!ArgumentsBox.IsEnabled && (_original is null || type != original.Type))
         {
             arguments = [];
         }
@@ -380,10 +560,11 @@ public sealed partial class ActionPropertiesWindow : Window
         var action = original with
         {
             Type = type,
+            OriginalName = pickedName ?? original.OriginalName,
             DisplayName = OptionalText(DisplayName),
             Target = target,
             Arguments = arguments,
-            WorkingDirectory = OptionalText(WorkingDirectory),
+            WorkingDirectory = type == ActionType.PackagedApplication ? null : OptionalText(WorkingDirectory),
             LaunchOptions = original.LaunchOptions with { WindowState = (LaunchWindowState)WindowState.SelectedIndex },
             Icon = icon,
         };
@@ -485,6 +666,7 @@ public sealed partial class ActionPropertiesWindow : Window
                 => "Choose an .exe file.",
             ActionType.Shortcut when !Environment.ExpandEnvironmentVariables(target).EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)
                 => "Choose a .lnk file.",
+            ActionType.PackagedApplication when !InstalledApps.IsValidId(target) => "Choose an installed Windows app.",
             ActionType.Website when !Uri.TryCreate(target, UriKind.Absolute, out var website)
                 || website.Scheme is not ("http" or "https") => "Enter an absolute HTTP or HTTPS URL.",
             ActionType.Uri when !Uri.TryCreate(target, UriKind.Absolute, out var uri) || uri.IsFile

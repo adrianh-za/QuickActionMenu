@@ -80,9 +80,19 @@ public sealed class ActionLauncherTests : IDisposable
     [InlineData(ActionType.File, "missing.txt")]
     [InlineData(ActionType.Folder, "missing")]
     [InlineData(ActionType.BatchScript, "example.cmd")]
+    [InlineData(ActionType.PackagedApplication, " ")]
+    [InlineData(ActionType.PackagedApplication, "invalid\nid")]
     public void Launch_InvalidOrUnsupportedTarget_ReturnsErrorWithoutStartingProcess(ActionType type, string target)
     {
         Assert.NotNull(ActionLauncher.Launch(MakeAction(type, target), _directory.FullName));
+    }
+
+    [Fact]
+    public void Launch_WindowsAppWithArguments_ReturnsErrorWithoutStartingProcess()
+    {
+        var action = MakeAction(ActionType.PackagedApplication, "Example.App_123!App") with { Arguments = ["argument"] };
+
+        Assert.NotNull(ActionLauncher.Launch(action, _directory.FullName));
     }
 
     public void Dispose() => _directory.Delete(recursive: true);

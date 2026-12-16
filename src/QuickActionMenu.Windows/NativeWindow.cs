@@ -7,6 +7,8 @@ public static class NativeWindow
 {
     private const int OwnerIndex = -8; // GWLP_HWNDPARENT
     private const int StyleIndex = -16; // GWL_STYLE
+    private const int ExtendedStyleIndex = -20; // GWL_EXSTYLE
+    private const long TopmostStyle = 0x00000008; // WS_EX_TOPMOST
     private const long FrameStyles = 0x00C00000 | 0x00040000; // WS_CAPTION (WS_BORDER | WS_DLGFRAME), WS_THICKFRAME
     private const uint FrameChanged = 0x0020 | 0x0001 | 0x0002 | 0x0004 | 0x0010; // SWP_FRAMECHANGED, NOSIZE, NOMOVE, NOZORDER, NOACTIVATE
     private const int Restore = 9; // SW_RESTORE
@@ -78,6 +80,18 @@ public static class NativeWindow
 
     /// <summary>Whether the window still exists and is shown; false once it is hidden, closing or destroyed.</summary>
     public static bool IsShown(nint window) => IsWindowVisible(window);
+
+    /// <summary>Updates the window's topmost state without activating, resizing or moving it.</summary>
+    public static void EnsureTopmost(nint window, bool topmost)
+    {
+        var isTopmost = ((long)GetWindowLongPtr(window, ExtendedStyleIndex) & TopmostStyle) != 0;
+        if (isTopmost != topmost)
+        {
+            var insertAfter = topmost ? -1 : -2; // HWND_TOPMOST or HWND_NOTOPMOST.
+            const uint flags = 0x0001 | 0x0002 | 0x0010; // SWP_NOSIZE, NOMOVE, NOACTIVATE.
+            _ = SetWindowPos(window, insertAfter, 0, 0, 0, 0, flags);
+        }
+    }
 
     /// <summary>
     /// Removes the classic window frame that a borderless WinUI window keeps (its <c>WS_DLGFRAME</c> draws a three-pixel

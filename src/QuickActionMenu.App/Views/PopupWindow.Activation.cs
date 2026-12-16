@@ -132,10 +132,6 @@ public sealed partial class PopupWindow
         }
 
         ShowLauncher();
-        if (!_editing)
-        {
-            FocusFilterOrGrid();
-        }
     }
 
     private void DisposeTrigger()

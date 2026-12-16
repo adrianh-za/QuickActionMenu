@@ -56,6 +56,7 @@ public sealed partial class PopupWindow : Window
     private bool _editing;
     private bool _settingsDirty;
     private bool _savingSettings;
+    private Task _startupRegistration = Task.CompletedTask;
     private string? _launchError;
 
     /// <param name="localDirectory">Machine-local folder: bootstrap file and window position.</param>
@@ -128,18 +129,25 @@ public sealed partial class PopupWindow : Window
         ApplyTheme(configuration.Theme);
         ApplyTriggerSetting();
         ApplyWindowSettings(configuration);
-#if !DEBUG
-        // Keeps the Run entry in step with the setting and refreshes its path after an upgrade. Debug builds skip this so a
-        // development build never replaces the installed app's entry; changing the setting in Settings still applies.
+        // A development build can register itself on first use without replacing an installed copy's entry.
+#if DEBUG
+        ApplyStartupRegistration(configuration.StartWithWindows, preserveOtherExecutable: true);
+#else
         ApplyStartupRegistration(configuration.StartWithWindows);
 #endif
         var session = PopupSession.Open(configuration.Catalog, configuration.Options);
 
         _session = null;
         UpdateSession(session);
-        FilterBox.Text = string.Empty;
-        FilterBar.Visibility = session.Options.FilterVisibility == FilterVisibility.Always ? Visibility.Visible : Visibility.Collapsed;
+        ResetFilter();
         FocusFilterOrGrid();
+    }
+
+    private void ResetFilter()
+    {
+        UpdateSession(_session?.WithQuery(string.Empty));
+        FilterBox.Text = string.Empty;
+        FilterBar.Visibility = _session?.Options.FilterVisibility == FilterVisibility.Always ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private async void OpenSettings()
@@ -371,18 +379,20 @@ public sealed partial class PopupWindow : Window
     }
 
     /// <summary>Registers or removes start with Windows, off the UI thread; also refreshes a stale path after an upgrade.</summary>
-    private void ApplyStartupRegistration(bool enabled)
+    private void ApplyStartupRegistration(bool enabled, bool preserveOtherExecutable = false)
     {
         if (Environment.ProcessPath is not { } executable)
         {
             return;
         }
 
-        _ = Task.Run(() =>
+        var previous = _startupRegistration;
+        _startupRegistration = Task.Run(async () =>
         {
+            await previous;
             try
             {
-                new StartupRegistration().Apply(enabled, executable);
+                new StartupRegistration().Apply(enabled, executable, preserveOtherExecutable);
             }
             catch (Exception exception) when (exception is UnauthorizedAccessException or System.Security.SecurityException or IOException)
             {
@@ -820,14 +830,13 @@ public sealed partial class PopupWindow : Window
     {
         var directory = _configurationDirectory;
         var missing = Task.Run(() => ActionLauncher.IsTargetMissing(action, directory));
-        return new TileIcon(await LoadTileImageAsync(action, pixelSize, directory), await missing);
+        return new TileIcon(await LoadTileImageAsync(action, pixelSize, directory, _lifetime.Token), await missing);
     }
 
-    private static async Task<ImageSource?> LoadTileImageAsync(ActionDefinition action, int pixelSize, string directory)
+    private static async Task<ImageSource?> LoadTileImageAsync(
+        ActionDefinition action, int pixelSize, string directory, CancellationToken cancellationToken)
     {
         var custom = action.Icon.Mode == IconMode.Custom;
-        var source = custom ? action.Icon.CustomSource?.Path : action.Target;
-        var fileTarget = action.Type is ActionType.Application or ActionType.Shortcut or ActionType.File or ActionType.Folder;
         if (action.Icon.CachePath is { } cache && !action.Icon.ShouldRefreshOnStartup)
         {
             var cached = await ActionIconLoader.LoadAsync(directory, cache, pixelSize, custom: true);
@@ -846,9 +855,11 @@ public sealed partial class PopupWindow : Window
             }
         }
 
-        var image = source is not null && (custom || fileTarget)
-            ? await ActionIconLoader.LoadAsync(directory, source, pixelSize, custom, !custom && action.Type == ActionType.Folder)
-            : null;
+        var image = custom
+            ? action.Icon.CustomSource?.Path is { } source
+                ? await ActionIconLoader.LoadAsync(directory, source, pixelSize, custom: true)
+                : null
+            : await ActionIconLoader.LoadDefaultAsync(directory, action.Target, pixelSize, action.Type, cancellationToken);
         if (image is null && action.Icon.ShouldRefreshOnStartup && action.Icon.CachePath is { } fallbackCache)
         {
             image = await ActionIconLoader.LoadAsync(directory, fallbackCache, pixelSize, custom: true);

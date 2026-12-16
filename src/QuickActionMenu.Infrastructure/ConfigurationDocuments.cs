@@ -23,7 +23,7 @@ public sealed record PopupConfiguration(ActionCatalog Catalog, PopupOptions Opti
 {
     public static PopupConfiguration Default { get; } = new(ActionCatalog.Empty, PopupOptions.Default, null);
 
-    public const int DefaultIconSizeDip = 48;
+    public const int DefaultIconSizeDip = 32;
     public const int MinimumIconSizeDip = 16;
     public const int MaximumIconSizeDip = 128;
 
@@ -140,7 +140,7 @@ public static partial class ConfigurationDocuments
                   "schemaVersion": 1,
                   "sorting": { "mode": "manual", "nameSource": "display" },
                   "filter": { "visibility": "always", "fuzzyEnabled": true },
-                  "grid": { "iconSizeDip": 48 },
+                  "grid": { "iconSizeDip": 32 },
                   "appearance": { "theme": "auto" },
                   "activation": { "trigger": "Alt+Alt", "doubleTapIntervalMs": 300 },
                   "window": {
