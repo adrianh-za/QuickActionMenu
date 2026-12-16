@@ -120,7 +120,8 @@ public static partial class ConfigurationDocuments
                 throw new InvalidDataException("Expected actions schema version 2.");
             }
 
-            if (actions.Actions.Any(action => action is null || action.Id == Guid.Empty || action.Arguments.Any(argument => argument is null)))
+            if (actions.Actions.Any(action => action is null || action.Id == Guid.Empty || action.Arguments.Any(argument => argument is null)
+                || action.Aliases.Any(alias => alias is null)))
             {
                 throw new InvalidDataException("Each action needs a valid ID and complete fields.");
             }

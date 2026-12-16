@@ -15,6 +15,7 @@ public static class NativeWindow
     private const uint CornerPreference = 33; // DWMWA_WINDOW_CORNER_PREFERENCE
     private const int RoundCorners = 2; // DWMWCP_ROUND
     private const uint BorderColor = 34; // DWMWA_BORDER_COLOR
+    private const uint Cloak = 13; // DWMWA_CLOAK
     private const int NoColor = unchecked((int)0xFFFFFFFE); // DWMWA_COLOR_NONE
 
     /// <summary>Loads an icon from the executable. The caller owns the returned handle.</summary>
@@ -80,6 +81,16 @@ public static class NativeWindow
 
     /// <summary>Whether the window still exists and is shown; false once it is hidden, closing or destroyed.</summary>
     public static bool IsShown(nint window) => IsWindowVisible(window);
+
+    /// <summary>
+    /// Cloaks or uncloaks a window. A cloaked window is laid out, rendered and can be activated, but the desktop window
+    /// manager does not display it, so content can be updated before the user sees it.
+    /// </summary>
+    public static void SetCloaked(nint window, bool cloaked)
+    {
+        var value = cloaked ? 1 : 0;
+        _ = DwmSetWindowAttribute(window, Cloak, ref value, sizeof(int));
+    }
 
     /// <summary>Updates the window's topmost state without activating, resizing or moving it.</summary>
     public static void EnsureTopmost(nint window, bool topmost)

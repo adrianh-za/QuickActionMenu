@@ -541,6 +541,62 @@ public sealed class ConfigurationDocumentsTests : IDisposable
     }
 
     [Fact]
+    public async Task SaveActionAsync_Aliases_RoundTrip()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var initial = await ConfigurationDocuments.LoadAsync(_directory.FullName, cancellationToken);
+        var action = Assert.Single(initial.Catalog.Actions);
+        Assert.Empty(action.Aliases);
+
+        await ConfigurationDocuments.SaveActionAsync(_directory.FullName, initial, action with { Aliases = ["files", "explorer"] }, cancellationToken);
+        var loaded = await ConfigurationDocuments.LoadAsync(_directory.FullName, cancellationToken);
+
+        Assert.Equal(["files", "explorer"], Assert.Single(loaded.Catalog.Actions).Aliases);
+    }
+
+    [Fact]
+    public async Task LoadAsync_NullAlias_ReportsError()
+    {
+        await WriteAsync("actions.json", """
+            {
+              "schemaVersion": 2,
+              "actions": [{
+                "id": "9faa2bee-48ea-4ccc-bf43-ecb4f5985dee",
+                "type": "website",
+                "originalName": "Example",
+                "target": "https://example.com/",
+                "aliases": ["site", null]
+              }]
+            }
+            """);
+
+        var configuration = await ConfigurationDocuments.LoadAsync(_directory.FullName, TestContext.Current.CancellationToken);
+
+        Assert.NotNull(configuration.Error);
+    }
+
+    [Fact]
+    public async Task LoadAsync_NullAliases_ReportsError()
+    {
+        await WriteAsync("actions.json", """
+            {
+              "schemaVersion": 2,
+              "actions": [{
+                "id": "9faa2bee-48ea-4ccc-bf43-ecb4f5985dee",
+                "type": "website",
+                "originalName": "Example",
+                "target": "https://example.com/",
+                "aliases": null
+              }]
+            }
+            """);
+
+        var configuration = await ConfigurationDocuments.LoadAsync(_directory.FullName, TestContext.Current.CancellationToken);
+
+        Assert.NotNull(configuration.Error);
+    }
+
+    [Fact]
     public async Task SaveSettingsAsync_ExistingSettings_CreatesOneBackupPerDay()
     {
         var cancellationToken = TestContext.Current.CancellationToken;

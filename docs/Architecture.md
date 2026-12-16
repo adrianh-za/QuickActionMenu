@@ -35,7 +35,7 @@ App ──► Core
 | `Core.Actions` | Immutable `ActionDefinition`, launch and icon settings (QAM-005/006/007). |
 | `Core.Catalog` | `ActionCatalog` snapshot of the actions, `CatalogValidator` (§6.3 rules). |
 | `Core.Sorting` | `NaturalStringComparer` and `ActionOrdering` for manual/ascending/descending arrangement (QAM-009). |
-| `Core.Filtering` | `ActionMatcher`: exact > prefix > substring > fuzzy ranking over original and effective names (QAM-010). |
+| `Core.Filtering` | `ActionMatcher`: exact > prefix > substring > fuzzy ranking over original and effective names and aliases (QAM-010). |
 | `Core.Projection` | `ActionProjection` (pure catalog → visible items) and `PopupSession` (immutable popup state: query, selection). |
 | `Core.Navigation` | `GridNavigator` row-major keyboard movement; Left/Right loop (QAM-011). |
 | `Core.Placement` | `WindowPlacement`: main/last display, centred/last position, bounds fallback (QAM-004). |

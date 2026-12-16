@@ -61,8 +61,7 @@ public sealed partial class PopupWindow
             presenter.IsMinimizable = false;
         }
 
-        NativeWindow.UseRoundedBorderlessFrame(WindowNative.GetWindowHandle(this));
-        ApplyTheme(ThemePreference.Auto);
+        NativeWindow.UseRoundedBorderlessFrame(WindowNative.GetWindowHandle(this));        ApplyTheme(ThemePreference.Auto);
         _systemColours.ColorValuesChanged += OnSystemColoursChanged;
         Closed += (_, _) => _systemColours.ColorValuesChanged -= OnSystemColoursChanged;
 
@@ -454,8 +453,24 @@ public sealed partial class PopupWindow
             return;
         }
 
-        ResetFilter();
         var wasHidden = !AppWindow.IsVisible;
+        if (wasHidden)
+        {
+            // A hidden window does not render, so Windows would first show the frame from before it was hidden (old
+            // filter results, selection and scroll position) and then the reset content: a visible flicker. The window is
+            // shown cloaked and revealed once the reset content has rendered.
+            NativeWindow.SetCloaked(WindowNative.GetWindowHandle(this), true);
+        }
+
+        ResetFilter();
+        // Each opening starts from the first action, not wherever the selection was left last time.
+        var previousSelection = _session?.SelectedIndex;
+        UpdateSession(_session?.WithSelectedIndex(_session.Projection.Items.IsEmpty ? -1 : 0));
+        if (previousSelection != _session?.SelectedIndex)
+        {
+            ActionScroll.ChangeView(null, 0, null, disableAnimation: true);
+        }
+
         if (wasHidden)
         {
             PlaceWindow();
@@ -484,6 +499,44 @@ public sealed partial class PopupWindow
         {
             // The first show can finish updating the native window after Show and Activate return.
             DispatcherQueue.TryEnqueue(ApplyAlwaysOnTop);
+            RevealAfterRender();
+        }
+    }
+
+    private int _revealVersion;
+
+    /// <summary>
+    /// Uncloaks the launcher shortly after fresh content has been rendered: the first frame, then a short delay so layout
+    /// settles and the frame reaches the screen. XAML renders only on change, so a second frame cannot be relied on. The
+    /// timer also reveals it if no frame arrives, so the launcher can never stay invisible.
+    /// </summary>
+    private void RevealAfterRender()
+    {
+        var version = ++_revealVersion;
+        var timer = DispatcherQueue.CreateTimer();
+        timer.Interval = TimeSpan.FromMilliseconds(150);
+        timer.IsRepeating = false;
+        timer.Tick += (_, _) => Reveal();
+        timer.Start();
+        CompositionTarget.Rendered += OnRendered;
+
+        void OnRendered(object? sender, RenderedEventArgs args)
+        {
+            CompositionTarget.Rendered -= OnRendered;
+            timer.Stop();
+            timer.Interval = TimeSpan.FromMilliseconds(60);
+            timer.Start();
+        }
+
+        void Reveal()
+        {
+            CompositionTarget.Rendered -= OnRendered;
+            timer.Stop();
+            // A later opening owns the cloak from here on.
+            if (version == _revealVersion && !_closed)
+            {
+                NativeWindow.SetCloaked(WindowNative.GetWindowHandle(this), false);
+            }
         }
     }
 

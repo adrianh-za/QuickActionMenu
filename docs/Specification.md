@@ -120,6 +120,7 @@ The menu should appear instantly, stay out of the way when not needed, and suppo
 ### QAM-006 — Action properties (Agreed)
 
 - Stable internal ID; original name; editable custom display name (effective name falls back to original).
+- Optional other names (`aliases`), edited as comma-separated text, that the filter matches but that are never displayed or used for sorting; for example `cmd, command` on a terminal action.
 - Type, target, arguments, working directory, launch options, default/custom icon. The per-action enabled state was withdrawn: every action is shown; delete an action to remove it. An `enabled` member written by earlier builds is ignored and removed on the next save.
 - Entering an HTTP or HTTPS URL in Target selects Website. The folder button opens the file or folder picker, and the Windows app button opens a searchable list of installed apps.
 - Add, edit, duplicate, delete and test actions; right-click a tile for Open, Properties and Delete (delete asks for confirmation and never deletes the target).
@@ -168,7 +169,7 @@ The menu should appear instantly, stay out of the way when not needed, and suppo
 
 - Optional filter textbox: always visible, revealed on typing, or disabled.
 - Focus filter on popup opening if enabled; start filtering immediately.
-- Match original and effective display names, case-insensitive.
+- Match original and effective display names and aliases, case-insensitive; the best match of any name counts.
 - Rank exact, prefix, substring, then fuzzy matches; use configured sort/manual order to break equal scores.
 - With empty query, preserve configured arrangement including fixed cells; filtered results compact into a temporary grid and do not mutate saved positions.
 - First match selected automatically; no-results message and disabled execution when no match.
@@ -485,7 +486,7 @@ Implemented window and startup members, with their defaults:
 }
 ```
 
-`monitor` is `primary` or `last`; `position` is `center` or `last`. `minimiseAfterLaunch` hides the launcher to the notification area after an action runs.
+`monitor` is `primary` or `last`; `position` is `center` or `last`. `minimiseAfterLaunch` hides the launcher to the notification area after an action runs. Every opening clears the filter and selects the first action.
 
 ### 6.3 actions.json example
 

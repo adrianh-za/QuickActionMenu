@@ -79,4 +79,32 @@ public sealed class ActionMatcherTests
 
         Assert.Equal(MatchKind.Exact, result?.Kind);
     }
+
+    [Fact]
+    public void Match_Action_MatchesAlias()
+    {
+        var action = Action("Windows Terminal") with { Aliases = ["CMD", "command"] };
+
+        Assert.Equal(MatchKind.Exact, ActionMatcher.Match(action, "cmd")?.Kind);
+        Assert.Equal(MatchKind.Prefix, ActionMatcher.Match(action, "comm")?.Kind);
+    }
+
+    [Fact]
+    public void Match_Action_ReturnsBestOfNamesAndAliases()
+    {
+        var action = Action("Windows Terminal") with { Aliases = ["Term"] };
+
+        var result = ActionMatcher.Match(action, "term");
+
+        Assert.Equal(MatchKind.Exact, result?.Kind);
+    }
+
+    [Fact]
+    public void Match_Action_DefaultAliases_MatchesNames()
+    {
+        var action = Action("Terminal") with { Aliases = default };
+
+        Assert.Equal(MatchKind.Exact, ActionMatcher.Match(action, "terminal")?.Kind);
+        Assert.Null(ActionMatcher.Match(action, "xyz"));
+    }
 }

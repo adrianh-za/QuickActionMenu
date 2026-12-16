@@ -153,6 +153,17 @@
                                 ToolTipService.ToolTip="Restore original name"
                                 Click="OnRestoreName" />
                         </Grid>
+                        <StackPanel Spacing="4">
+                            <TextBox
+                                x:Name="AliasesBox"
+                                Header="Other names for search"
+                                PlaceholderText="For example: cmd, command" />
+                            <TextBlock
+                                Text="Separate names with commas. The filter matches these as well as the display and original names."
+                                Style="{StaticResource CaptionTextBlockStyle}"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                TextWrapping="Wrap" />
+                        </StackPanel>
                     </StackPanel>
                 </Expander>
 
